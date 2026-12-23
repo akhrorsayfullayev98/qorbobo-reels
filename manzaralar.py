@@ -11,18 +11,41 @@ KATALOG = [
     ("Moraine Lake (Unsplash xr5whzQaers).jpg", 0.55, "hayrat"),
     ("Picturesque mountain valley (Unsplash).jpg", 0.55, "hayrat"),
     ("Zelenci 2014 (2).jpg", 0.55, "sokin"),
-    ("Creek in the dark forest (Unsplash).jpg", 0.55, "sehrli"),
     ("Peaceful Austrian valley (Unsplash).jpg", 0.60, "bayram"),
-    ("Canada (Unsplash RxFjv7M5ouw).jpg", 0.45, "hayrat"),
-    ("Peaceful island on a lake (Unsplash).jpg", 0.70, "sokin"),
     ("Mountain lake (Unsplash).jpg", 0.58, "hayrat"),
     ("Coastal green mountains valley (Unsplash).jpg", 0.45, "sehrli"),
     ("Lake in a mountain valley (Unsplash).jpg", 0.35, "sokin"),
-    ("Hike in the green mountains (Unsplash).jpg", 0.50, "hayrat"),
     ("Mountain reflection in a lake (Unsplash).jpg", 0.50, "sokin"),
     ("Serene green mountains (Unsplash).jpg", 0.35, "sehrli"),
-    ("Moraine Lake by surrounded by trees and mountains (Unsplash).jpg", 0.50, "hayrat"),
 ]
+
+# Suv chegarasi va suvdan chiqib turgan toshlar: 1080x1600 ga kesilgan rasmdagi nuqtalar.
+SUV = {
+    'Moraine Lake (Unsplash xr5whzQaers).jpg': dict(
+        water=[[(0, 1074), (200, 1078), (330, 1088), (480, 1090), (640, 1096), (800, 1096), (900, 1100), (1080, 1104), (1080, 1415), (1000, 1440), (985, 1480), (900, 1480), (840, 1478), (800, 1520), (735, 1530), (730, 1600), (0, 1600)]],
+        dry=[[(118, 1378), (170, 1366), (232, 1368), (235, 1390), (160, 1402), (118, 1396)], [(352, 1390), (385, 1360), (425, 1340), (470, 1375), (476, 1393), (420, 1402), (360, 1400)], [(978, 1118), (1080, 1124), (1080, 1164), (1030, 1162), (985, 1150)], [(1000, 1318), (1035, 1311), (1066, 1322), (1066, 1331), (1000, 1332)], [(612, 1448), (630, 1439), (651, 1452), (645, 1463), (618, 1463)]],
+    ),
+    'Zelenci 2014 (2).jpg': dict(
+        water=[[(0, 1082), (120, 1082), (215, 1072), (330, 1062), (470, 1053), (700, 1056), (850, 1060), (985, 1060), (1003, 1085), (1000, 1118), (968, 1112), (918, 1140), (918, 1160), (945, 1190), (895, 1200), (845, 1225), (800, 1245), (765, 1270), (745, 1290), (752, 1335), (735, 1352), (690, 1348), (680, 1336), (615, 1418), (570, 1412), (540, 1390), (470, 1385), (440, 1402), (320, 1402), (210, 1412), (120, 1418), (0, 1440)]],
+        dry=[],
+    ),
+    'Mountain lake (Unsplash).jpg': dict(
+        water=[[(0, 827), (300, 828), (450, 834), (700, 833), (1080, 832), (1080, 1600), (0, 1600)]],
+        dry=[],
+    ),
+    'Coastal green mountains valley (Unsplash).jpg': dict(
+        water=[[(0, 1440), (110, 1424), (250, 1395), (340, 1362), (420, 1305), (510, 1268), (620, 1252), (800, 1246), (950, 1242), (1080, 1243), (1080, 1600), (0, 1600)]],
+        dry=[],
+    ),
+    'Lake in a mountain valley (Unsplash).jpg': dict(
+        water=[[(0, 1236), (120, 1212), (240, 1200), (330, 1185), (365, 1160), (480, 1166), (640, 1180), (780, 1185), (900, 1188), (1080, 1190), (1080, 1600), (0, 1600)]],
+        dry=[[(890, 1212), (1080, 1206), (1080, 1234), (1000, 1226)]],
+    ),
+    'Mountain reflection in a lake (Unsplash).jpg': dict(
+        water=[[(0, 893), (300, 895), (600, 893), (800, 890), (1080, 888), (1080, 1600), (0, 1600)]],
+        dry=[],
+    ),
+}
 
 
 class Unsuitable(Exception):

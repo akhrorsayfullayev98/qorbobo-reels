@@ -96,6 +96,59 @@ def find_water(rgb, lum, sky):
     return blur(out, 5)
 
 
+def polygons(shapes):
+    mask = np.zeros((SH, W), np.uint8)
+    for shape in shapes:
+        cv2.fillPoly(mask, [np.int32(np.array(shape, float) * 8)], 255, cv2.LINE_AA, 3)
+    return mask.astype(np.float32) / 255
+
+
+def freeze_maps(rng, lum, rgb, water, snow_line=1548):
+    """Muz: qirg'oqdan boshlab qaysi tartibda qotishi va qotgandagi ko'rinishi."""
+    zero = np.zeros((SH, W), np.float32)
+    if water.max() < 0.5:
+        return dict(dep=zero, ice=zero + 9, ir=zero, ig=zero, ib=zero)
+    wet = (water > 0.5).astype(np.uint8)
+    rows = np.where(wet.any(1))[0]
+    top, bottom = rows[0], rows[-1]
+    yy = np.repeat(np.arange(SH, dtype=np.float32)[:, None], W, 1)
+    depth = np.clip((yy - top) / max(bottom - top, 1), 0, 1)
+    # qirg'oqqacha masofa, perspektiva bo'yicha tik yo'nalishda cho'zilgan; pastki qor chizig'i ham qirg'oq
+    shore = wet.copy()
+    shore[min(bottom, snow_line) :] = 0
+    tall = cv2.resize(shore, (W, SH * 3), interpolation=cv2.INTER_NEAREST)
+    away = cv2.resize(cv2.distanceTransform(tall, cv2.DIST_L2, 5), (W, SH))
+    # naqshlar suv yuzasida yotadi: uzoqda yassi va mayda, yaqinda yirik
+    xx = np.repeat(np.arange(W, dtype=np.float32)[None], SH, 0)
+    near = 0.10 + 0.90 * depth
+    flat = lambda size, squeeze: cv2.remap(
+        fbm(rng, size), ((xx - W / 2) * 0.75 / near + W * 3 + 397).astype(np.float32), (5000 - squeeze / near).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+    noise = 0.7 * flat(150, 330) + 0.3 * flat(60, 330)
+    order = away / max(float(np.percentile(away[wet > 0], 96)), 1)
+    order += 0.30 * (noise - 0.5) * ss(0, 0.12, order)
+    steps = np.linspace(0, 1, 257)  # muz maydoni bir tekis sekin o'sadi
+    order = blur(np.interp(order, np.quantile(order[(shore > 0)], steps), steps).astype(np.float32), 1.5)
+    # muz: xira aks, qirov, yupqa yoriqlar, ustida shamol surgan qor
+    soft = cv2.GaussianBlur(lum, (0, 0), 5, sigmaY=22)
+    base = 0.47 + 0.46 * soft
+    frost = flat(34, 330)
+    base += 0.08 * (frost - 0.5) + 0.03 * (fbm(rng, 6, 3) - 0.5)
+    crack = np.zeros((SH, W), np.uint8)
+    for _ in range(16):
+        x, y, angle = rng.uniform(0, W), rng.uniform(top, bottom), rng.uniform(-0.35, 0.35) + (np.pi if rng.random() < 0.5 else 0)
+        for _ in range(rng.integers(8, 26)):
+            scale = 6 + 26 * (y - top) / max(bottom - top, 1)
+            nx, ny = x + np.cos(angle) * scale, y + np.sin(angle) * scale * 0.30
+            cv2.line(crack, (int(x * 8), int(y * 8)), (int(nx * 8), int(ny * 8)), 255, 1, cv2.LINE_AA, 3)
+            x, y, angle = nx, ny, angle + rng.normal(0, 0.28)
+    base += 0.10 * crack.astype(np.float32) / 255
+    wind = 0.6 * flat(130, 520) + 0.4 * flat(44, 520)
+    snow = ss(0.52, 0.74, wind + 0.10 * (fbm(rng, 7, 3) - 0.5)) * 0.72
+    ice = [base * k + shift for k, shift in ((0.86, 0.0), (0.97, 0.01), (1.06, 0.03))]
+    ice = [c * (1 - snow) + s * (0.93 + 0.07 * frost) * snow for c, s in zip(ice, (0.90, 0.94, 0.985))]
+    return dict(dep=depth, ice=order, ir=np.clip(ice[0], 0, 1), ig=np.clip(ice[1], 0, 1), ib=np.clip(ice[2], 0, 1))
+
+
 def fbm(rng, size, octaves=4):
     out, amp, s = np.zeros((SH, W), np.float32), 1.0, size
     for _ in range(octaves):
@@ -106,13 +159,17 @@ def fbm(rng, size, octaves=4):
     return np.interp(out.ravel(), v, np.linspace(0, 1, v.size)).reshape(SH, W).astype(np.float32)
 
 
-def analyse(img, folder):
+def analyse(img, folder, water_shape=None, dry_shape=()):
     rgb = img[..., ::-1].astype(np.float32) / 255
     lum = rgb @ np.float32([0.299, 0.587, 0.114])
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     rng = np.random.default_rng(7)
     sky = find_sky(img, rgb, lum)
-    water = find_water(rgb, lum, sky)
+    if water_shape is None:
+        water = find_water(rgb, lum, sky)
+    else:  # katalogdagi rasmlarda suv chegarasi qo'lda belgilangan
+        water = blur(polygons(water_shape) * (1 - polygons(dry_shape)), 1.2)
+        sky = sky * (1 - water)
     land = np.clip(1 - sky - water, 0, 1)
     texture = blur(np.abs(lum - blur(lum, 4)), 9)
     # tekis, yorug' maysa yoki yo'l: qor butunlay yopadi
@@ -129,6 +186,7 @@ def analyse(img, folder):
         r=r, g=g, b=b, sky=sky, wat=water, ground=ground, warm=warm, far=far, lb=blur(lum, 14),
         onset=0.42 * yy + 0.22 * fbm(rng, 120), fine=fbm(rng, 5, 3), up=top_edge * 0.9,
     )
+    maps.update(freeze_maps(rng, lum, rgb, water))
     for name, value in maps.items():
         np.ascontiguousarray(value, dtype=np.float32).tofile(f"{folder}/{name}.f32")
     return maps
@@ -159,10 +217,10 @@ def engine():
     return binary
 
 
-def make(image, output, frame=None, focus=0.5, mood=None, key=None):
+def make(image, output, frame=None, focus=0.5, mood=None, key=None, water=None, dry=()):
     binary, assets = engine(), HERE / "aktivlar"
     with tempfile.TemporaryDirectory() as folder:
-        maps = analyse(load(image, focus), folder)
+        maps = analyse(load(image, focus), folder, water, dry)
         if frame is None:
             mood = mood or mood_of(Path(image), maps)
             print(f"Musiqa: {mood} → {musiqa.choose(mood, key or Path(image).stem, folder + '/musiqa.m4a')}", flush=True)

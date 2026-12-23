@@ -20,12 +20,13 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
-from manzaralar import KATALOG, Unsuitable, download
+from manzaralar import KATALOG, SUV, Unsuitable, download
 from video_yarat import make
 
 HERE = Path(__file__).resolve().parent
 CAPTION = (HERE / "izoh.txt").read_text(encoding="utf-8").strip()
 POLL = float(os.environ.get("POLL") or 20)
+VERSION = "v2"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
 DONE, READY, SKIP = "joylandi", "tayyor", "yaroqsiz"
 API = os.environ.get("IG_API", "https://graph.instagram.com/v25.0")
 
@@ -73,6 +74,14 @@ def tag_of(name):
     return "reel-" + re.sub(r"[^a-z0-9]+", "-", name.lower().replace("(unsplash)", "")).strip("-")[:60]
 
 
+def file_of(tag):
+    return f"{tag}-{VERSION}.mp4"
+
+
+def has_video(state, tag):
+    return bool(state) and any(a["name"] == file_of(tag) for a in state["assets"])
+
+
 def release(tag):
     result = gh("release", "view", tag, "--json", "body,assets", check=False)
     if result.returncode:
@@ -90,7 +99,7 @@ def queue():
             items.append((path.stem, tag_of(path.stem), lambda output, folder, p=path: make(p, output)))
     for name, focus, mood in KATALOG:
         def build(output, folder, name=name, focus=focus, mood=mood):
-            make(download(name, folder), output, focus=focus, mood=mood, key=name)
+            make(download(name, folder), output, focus=focus, mood=mood, key=name, **SUV.get(name, {}))
         items.append((Path(name).stem, tag_of(Path(name).stem), build))
     tags = [tag for _, tag, _ in items]
     if len(set(tags)) != len(tags) or "reel-" in tags:
@@ -104,12 +113,12 @@ def contact_sheet(video, output):
 
 def prepare(title, tag, state, build):
     """Video hali yo'q bo'lsa yasab, Releases'ga qo'yadi."""
-    name = f"{tag}.mp4"
-    if state and any(a["name"] == name for a in state["assets"]):
+    name = file_of(tag)
+    if has_video(state, tag):
         return name
     print(f"Video yasalyapti: {title}", flush=True)
     with tempfile.TemporaryDirectory() as folder:
-        video, sheet = Path(folder) / name, Path(folder) / f"{tag}.jpg"
+        video, sheet = Path(folder) / name, Path(folder) / f"{tag}-{VERSION}.jpg"
         build(video, folder)
         contact_sheet(video, sheet)
         if state:
@@ -144,7 +153,7 @@ def main():
     left = int(os.environ.get("SONI") or 1) if only_make else 1
     for title, tag, build in queue():
         state = release(tag)
-        if state and (state["body"].startswith((DONE, SKIP)) or (only_make and state["assets"])):
+        if state and (state["body"].startswith((DONE, SKIP)) or (only_make and has_video(state, tag))):
             continue
         try:
             name = prepare(title, tag, state, build)
