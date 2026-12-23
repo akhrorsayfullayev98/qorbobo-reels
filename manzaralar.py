@@ -9,7 +9,6 @@ from pathlib import Path
 AGENT = {"User-Agent": "qorbobo-reels/1.0 (https://github.com; shaxsiy loyiha)"}
 KATALOG = [
     ("Moraine Lake (Unsplash xr5whzQaers).jpg", 0.55, "hayrat"),
-    ("Basted Lane near Sevenoaks.jpg", 0.55, "bayram"),
     ("Picturesque mountain valley (Unsplash).jpg", 0.55, "hayrat"),
     ("Zelenci 2014 (2).jpg", 0.55, "sokin"),
     ("Creek in the dark forest (Unsplash).jpg", 0.55, "sehrli"),
