@@ -1,0 +1,32 @@
+name: Yangi video
+on:
+  schedule:
+    - cron: "43 12 * * *" # har kuni 17:43, Toshkent
+  workflow_dispatch:
+    inputs:
+      joylash:
+        description: "Instagramga ham joylansinmi? (belgilanmasa, faqat yasaydi)"
+        type: boolean
+        default: false
+      soni:
+        description: "Joylanmasa: nechta yangi video yasalsin?"
+        type: string
+        default: "3"
+permissions:
+  contents: write
+concurrency:
+  group: video
+jobs:
+  yasash:
+    if: github.event_name == 'workflow_dispatch' || vars.AGENT_YOQILGAN == 'ha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libfluidsynth3 fluid-soundfont-gm && pip install --quiet numpy opencv-python-headless
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SONI: ${{ inputs.soni }}
+          REJIM: ${{ github.event_name == 'workflow_dispatch' && !inputs.joylash && '--faqat-yasash' || '' }}
+        run: python3 joylash_agenti.py $REJIM

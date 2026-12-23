@@ -1,0 +1,4 @@
+.dvijok
+*.mp4
+!aktivlar/*.mp4
+__pycache__/
