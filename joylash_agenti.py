@@ -29,7 +29,6 @@ CAPTION = (HERE / "izoh.txt").read_text(encoding="utf-8").strip()
 POLL = float(os.environ.get("POLL") or 20)
 VERSION = "v3"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
 DONE, READY, SKIP = "joylandi", "tayyor", "yaroqsiz"
-API = os.environ.get("IG_API", "https://graph.instagram.com/v25.0")
 
 
 class ApiError(Exception):
@@ -42,9 +41,30 @@ class ApiError(Exception):
 class Instagram:
     def __init__(self, token):
         self.token = token
+        # IG... - Instagram orqali kirish tokeni, qolgani (EAA...) - Unified/Facebook login tokeni
+        self.instagram_login = token.startswith("IG")
+        host = "graph.instagram.com" if self.instagram_login else "graph.facebook.com"
+        self.api = os.environ.get("IG_API") or f"https://{host}/v25.0"
+
+    def account(self):
+        """Tokenga ulangan Instagram akkauntining ID raqami."""
+        if self.instagram_login:
+            return self.call("GET", "me", {"fields": "user_id"})["user_id"]
+        try:
+            ids = [a["id"] for a in self.call("GET", "me/assigned_instagram_accounts", {"fields": "id"}).get("data", [])]
+        except ApiError as error:
+            if error.code not in (3, 10, 100, 200):
+                raise
+            ids = []
+        if not ids:
+            pages = self.call("GET", "me/accounts", {"fields": "instagram_business_account"}).get("data", [])
+            ids = [p["instagram_business_account"]["id"] for p in pages if "instagram_business_account" in p]
+        if len(set(ids)) != 1:
+            sys.exit(f"Tokenga {len(set(ids))} ta Instagram akkaunt ulangan, bitta bo'lishi kerak. Hech narsa joylanmadi.")
+        return ids[0]
 
     def call(self, method, path, params=None, body=None):
-        url = path if path.startswith("http") else f"{API}/{path}"
+        url = path if path.startswith("http") else f"{self.api}/{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params)
         request = urllib.request.Request(
@@ -130,7 +150,7 @@ def prepare(title, tag, state, build):
 
 
 def publish(ig, url, caption):
-    user = ig.call("GET", "me", {"fields": "user_id"})["user_id"]
+    user = ig.account()
     box = ig.call("POST", f"{user}/media", body={"media_type": "REELS", "video_url": url, "caption": caption})["id"]
     for _ in range(45):
         time.sleep(POLL)
@@ -148,7 +168,7 @@ def main():
     if not only_make and date.today() > date.fromisoformat(last_day):
         print(f"{last_day} o'tdi: 2026 → 2027 videosi eskirgan, joylanmaydi.")
         return
-    token = os.environ.get("IG_TOKEN", "")
+    token = os.environ.get("IG_TOKEN", "").strip()
     if not only_make and not token:
         sys.exit("IG_TOKEN kiritilmagan.")
     left = int(os.environ.get("SONI") or 1) if only_make else 1
