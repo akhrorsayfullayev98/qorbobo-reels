@@ -20,6 +20,7 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+from izohlar import izoh
 from manzaralar import KATALOG, SUV, Unsuitable, download
 from video_yarat import make
 
@@ -92,16 +93,16 @@ def release(tag):
 
 
 def queue():
-    """Avval sizning rasmlaringiz (manzaralar/), keyin katalog. (nom, teg, tayyorlovchi funksiya)"""
+    """Avval sizning rasmlaringiz (manzaralar/), keyin katalog. (nom, teg, tayyorlovchi funksiya, izoh)"""
     items = []
     for path in sorted((HERE / "manzaralar").iterdir()):
         if path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
-            items.append((path.stem, tag_of(path.stem), lambda output, folder, p=path: make(p, output)))
+            items.append((path.stem, tag_of(path.stem), lambda output, folder, p=path: make(p, output), CAPTION))
     for name, focus, mood in KATALOG:
         def build(output, folder, name=name, focus=focus, mood=mood):
             make(download(name, folder), output, focus=focus, mood=mood, key=name, **SUV.get(name, {}))
-        items.append((Path(name).stem, tag_of(Path(name).stem), build))
-    tags = [tag for _, tag, _ in items]
+        items.append((Path(name).stem, tag_of(Path(name).stem), build, izoh(name) or CAPTION))
+    tags = [tag for _, tag, _, _ in items]
     if len(set(tags)) != len(tags) or "reel-" in tags:
         sys.exit("Rasm nomlari lotin harfi yoki raqamda va bir-biridan farqli bo'lsin.")
     return items
@@ -128,9 +129,9 @@ def prepare(title, tag, state, build):
     return name
 
 
-def publish(ig, url):
+def publish(ig, url, caption):
     user = ig.call("GET", "me", {"fields": "user_id"})["user_id"]
-    box = ig.call("POST", f"{user}/media", body={"media_type": "REELS", "video_url": url, "caption": CAPTION})["id"]
+    box = ig.call("POST", f"{user}/media", body={"media_type": "REELS", "video_url": url, "caption": caption})["id"]
     for _ in range(45):
         time.sleep(POLL)
         status = ig.call("GET", box, {"fields": "status_code,status"})
@@ -151,7 +152,7 @@ def main():
     if not only_make and not token:
         sys.exit("IG_TOKEN kiritilmagan.")
     left = int(os.environ.get("SONI") or 1) if only_make else 1
-    for title, tag, build in queue():
+    for title, tag, build, caption in queue():
         state = release(tag)
         if state and (state["body"].startswith((DONE, SKIP)) or (only_make and has_video(state, tag))):
             continue
@@ -171,7 +172,7 @@ def main():
         return
     url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}"
     try:
-        media = publish(Instagram(token), url)
+        media = publish(Instagram(token), url, caption)
     except ApiError as error:
         sys.exit(f"Instagram xatosi: {error}")
     print(f"Joylandi: {media}", flush=True)

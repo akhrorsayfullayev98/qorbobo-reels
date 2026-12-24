@@ -13,7 +13,7 @@ Yoqilgandan keyin har kuni 17:43 da (Toshkent) bitta rasmdan video yasab joylayd
 Rasmga qarab tanlanadi: hayrat (baland tog'lar), sokin (ko'l, dala), sehrli (o'rmon), bayram (uylar).
 O'zingiz tanlamoqchi bo'lsangiz, rasm nomiga shu so'zni qo'shing (`tog-hayrat.jpg`) yoki
 `musiqa/hayrat/` kabi papkaga o'z faylingizni qo'ying. Faqat ishlatishga ruxsati bor musiqani qo'ying.
-Post matni `izoh.txt` da. Tokenni hech qachon faylga yozmang.
+Har bir manzaraning izohi `izohlar.py` da, o'zingiz qo'shgan rasmlarniki `izoh.txt` da. Tokenni hech qachon faylga yozmang.
 
 ## Yoqmagan video
 Releases'da o'sha videoni oching, izohini `yaroqsiz` deb o'zgartiring: agent uni joylamaydi.
