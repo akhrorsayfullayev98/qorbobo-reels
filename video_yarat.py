@@ -159,12 +159,12 @@ def fbm(rng, size, octaves=4):
     return np.interp(out.ravel(), v, np.linspace(0, 1, v.size)).reshape(SH, W).astype(np.float32)
 
 
-def analyse(img, folder, water_shape=None, dry_shape=()):
+def analyse(img, folder, water_shape=None, dry_shape=(), snow=0.4, wood=0.0, heaven=()):
     rgb = img[..., ::-1].astype(np.float32) / 255
     lum = rgb @ np.float32([0.299, 0.587, 0.114])
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     rng = np.random.default_rng(7)
-    sky = find_sky(img, rgb, lum)
+    sky = np.maximum(find_sky(img, rgb, lum), blur(polygons(heaven), 2))
     if water_shape is None:
         water = find_water(rgb, lum, sky)
     else:  # katalogdagi rasmlarda suv chegarasi qo'lda belgilangan
@@ -175,15 +175,24 @@ def analyse(img, folder, water_shape=None, dry_shape=()):
     # tekis, yorug' maysa yoki yo'l: qor butunlay yopadi
     ground = ss(0.02, 0.12, blur(g - b, 5)) * ss(0.26, 0.42, blur(lum, 4)) * (1 - ss(0.035, 0.065, texture))
     ground = ground * land * ss(0.25, 0.45, np.arange(SH)[:, None] / SH)
-    # yog'och, g'isht, bo'yalgan devor: rangi saqlanadi
-    warm = blur(ss(0.10, 0.24, r - g) * ss(0.02, 0.12, r - b), 2.5) * land
+    # qor hamma yerga tushadi: ochiq joyda qalin, chuqur soya to'q qoladi
+    part = lambda a, m, s: blur(a * m, s) / (blur(m, s) + 1e-3)
+    mean = part(lum, land, 9)
+    spread = np.sqrt(np.maximum(part((lum - mean) ** 2, land, 16), 0)) + 0.022
+    level = 0.9 - 2.1 * snow
+    cover = ss(level - 0.55, level + 0.55, (lum - mean) / spread) * ss(0.05, 0.05 + 0.13 * (1.15 - snow), 0.5 * lum + 0.5 * mean)
+    ground = np.maximum(ground, cover * min(1, 0.55 + 0.5 * snow) * land)
+    # yog'och, g'isht, bo'yalgan devor: rangi saqlanadi (wood > 0 bo'lsa; aks holda kuzgi daraxtlar sariq qoladi)
+    warm = wood * blur(ss(0.10, 0.24, r - g) * ss(0.02, 0.12, r - b), 2.5) * land
     # uzoq tog'lar: ko'kimtir va xira
     far = blur(ss(0.03, 0.14, b - r) * (1 - ss(0.05, 0.09, texture)) * ss(0.30, 0.45, lum), 12) * land
     # osmonga tutash qirralar (tom, tog' cho'qqisi) ustida qor qalinroq
     top_edge = ss(0.14, 0.30, blur(sky, 3) - blur(np.roll(sky, -9, 0), 3)) * land
     yy = np.repeat((np.arange(SH, dtype=np.float32) / SH)[:, None], W, 1)
+    # o'rtacha yorug'lik osmon va yerda alohida, chegarada yorug' hoshiya chiqmasin
+    around = sky * part(lum, sky, 14) + (1 - sky) * part(lum, 1 - sky, 14)
     maps = dict(
-        r=r, g=g, b=b, sky=sky, wat=water, ground=ground, warm=warm, far=far, lb=blur(lum, 14),
+        r=r, g=g, b=b, sky=sky, wat=water, ground=ground, warm=warm, far=far, lb=around,
         onset=0.42 * yy + 0.22 * fbm(rng, 120), fine=fbm(rng, 5, 3), up=top_edge * 0.9,
     )
     maps.update(freeze_maps(rng, lum, rgb, water))
@@ -217,10 +226,10 @@ def engine():
     return binary
 
 
-def make(image, output, frame=None, focus=0.5, mood=None, key=None, water=None, dry=()):
+def make(image, output, frame=None, focus=0.5, mood=None, key=None, water=None, dry=(), snow=0.4, wood=0.0, heaven=()):
     binary, assets = engine(), HERE / "aktivlar"
     with tempfile.TemporaryDirectory() as folder:
-        maps = analyse(load(image, focus), folder, water, dry)
+        maps = analyse(load(image, focus), folder, water, dry, snow, wood, heaven)
         if frame is None:
             mood = mood or mood_of(Path(image), maps)
             print(f"Musiqa: {mood} → {musiqa.choose(mood, key or Path(image).stem, folder + '/musiqa.m4a')}", flush=True)

@@ -47,6 +47,18 @@ SUV = {
     ),
 }
 
+# Qor qalinligi (snow) va yog'och/tom rangi saqlanishi (wood); yozilmagani: snow=0.4, wood=0
+QOR = {
+    "Lake in a mountain valley (Unsplash).jpg": dict(snow=0.85),
+    "Serene green mountains (Unsplash).jpg": dict(
+        snow=0.75, heaven=[[(700, 230), (1080, 180), (1080, 592), (985, 596), (930, 602), (880, 630), (820, 592), (760, 560), (715, 540), (700, 535)]]),
+    "Coastal green mountains valley (Unsplash).jpg": dict(snow=0.65),
+    "Zelenci 2014 (2).jpg": dict(snow=0.55),
+    "Peaceful Austrian valley (Unsplash).jpg": dict(snow=0.45, wood=0.8),
+}
+for _nom, _qiymat in QOR.items():
+    SUV.setdefault(_nom, {}).update(_qiymat)
+
 
 class Unsuitable(Exception):
     """Rasm yaroqsiz: agent keyingisiga o'tadi."""
