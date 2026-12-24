@@ -26,7 +26,7 @@ from video_yarat import make
 HERE = Path(__file__).resolve().parent
 CAPTION = (HERE / "izoh.txt").read_text(encoding="utf-8").strip()
 POLL = float(os.environ.get("POLL") or 20)
-VERSION = "v2"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
+VERSION = "v3"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
 DONE, READY, SKIP = "joylandi", "tayyor", "yaroqsiz"
 API = os.environ.get("IG_API", "https://graph.instagram.com/v25.0")
 
