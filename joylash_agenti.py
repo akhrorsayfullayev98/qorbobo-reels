@@ -27,7 +27,7 @@ from video_yarat import make
 HERE = Path(__file__).resolve().parent
 CAPTION = (HERE / "izoh.txt").read_text(encoding="utf-8").strip()
 POLL = float(os.environ.get("POLL") or 20)
-VERSION = "v4"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
+VERSION = "v5"  # ko'rinish o'zgarsa oshiriladi, shunda videolar qayta yasaladi
 DONE, READY, SKIP = "joylandi", "tayyor", "yaroqsiz"
 
 
