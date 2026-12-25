@@ -5,6 +5,7 @@ Faqat o'qiydi, hech narsa joylamaydi. Repozitoriy ochiq bo'lsa, natija Actions j
 shuning uchun akkaunt nomi, ID va token chiqarilmaydi.
 """
 import os
+import re
 import sys
 import time
 
@@ -43,7 +44,7 @@ def main():
     try:
         user = ig.account()
     except ApiError as error:
-        sys.exit(f"Akkaunt topilmadi: HTTP {error.status}, kod {error.code}")
+        sys.exit("Akkaunt topilmadi: " + re.sub(r"\d{5,}", "***", str(error)))
     try:
         info = ig.call("GET", user if not ig.instagram_login else "me", {"fields": "followers_count"})
         print(f"Obunachilar: {info.get('followers_count')}")
