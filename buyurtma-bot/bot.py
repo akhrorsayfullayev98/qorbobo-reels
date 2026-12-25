@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
 from PIL import Image
+import logo as chizma
 import video
 BU = Path(__file__).resolve().parent
 TOKEN = os.environ.get("BOT_TOKEN", "").strip(); EGA = int(os.environ.get("EGA_ID") or 0)
@@ -33,7 +34,7 @@ def tg(usul, fayl=None, **p):
         for k, v in p.items():
             v = v if isinstance(v, str) else json.dumps(v)
             tana += f'--{ch}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-        tana += f'--{ch}\r\nContent-Disposition: form-data; name="{nom}"; filename="{Path(yol).name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode()
+        tana += f'--{ch}\r\nContent-Disposition: form-data; name="{nom}"; filename="{Path(yol).name}"\r\nContent-Type: {"image/png" if Path(yol).suffix == ".png" else "video/mp4"}\r\n\r\n'.encode()
         tana += Path(yol).read_bytes() + f"\r\n--{ch}--\r\n".encode(); tur = f"multipart/form-data; boundary={ch}"
     else: tana = json.dumps(p).encode(); tur = "application/json"
     # Aloqa uzilsa qayta urinadi. Suhbatda ~15 soniya, video yuboruvchi oqimda ~8 daqiqa.
@@ -77,7 +78,7 @@ def egaga(matn, chat, tg_=None, nusxa=None):
 
 SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).\n\n"
          "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlayman: qishga aylanadigan manzara, Qorbobo, "
-         f"logotipingiz va tabrigingiz bilan, 48 soniya. Video sun’iy intellekt yordamida yaratilgan.\n\n"
+         f"logotip va tabrigingiz bilan, 48 soniya. Logotipingiz bo‘lmasa, nomingizga mosini o‘zim chizib beraman. Video sun’iy intellekt yordamida yaratilgan.\n\n"
          f"Narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz.")
 BOSH = tugma([("🎬 Buyurtma berish", "buyurtma")], [("👀 Tayyor videoni ko‘rish", "korish")], [("💬 Axrorga yozish", "odam")])
 
@@ -88,7 +89,7 @@ def namuna_yubor(chat):
 
 def tasdiq(chat, h):
     h["q"] = "tasdiq"; saqla(chat, h)
-    yoz(chat, f"Tekshirib chiqing:\n\n<b>Nomi:</b> {x(h['nom'])}\n<b>Logotip:</b> {'bor' if h.get('logo') else 'yo‘q'}\n<b>Tabrik:</b>\n{x(h['matn'])}",
+    yoz(chat, f"Tekshirib chiqing:\n\n<b>Nomi:</b> {x(h['nom'])}\n<b>Logotip:</b> {'o‘zingizniki' if h.get('logo') else f"bot chizgani, {h['belgi'] % 3 + 1}-variant" if h.get('belgi') is not None else 'yo‘q'}\n<b>Tabrik:</b>\n{x(h['matn'])}",
         tugma([("✅ To‘g‘ri, namuna tayyorlang", "yasa")], [("✏️ Boshidan kiritish", "buyurtma")]))
 
 def tolov(chat, h):
@@ -110,12 +111,13 @@ def xabar(m):
         saqla(chat, {"q": "bosh"}); return yoz(chat, SALOM, BOSH)
     if q == "nom":
         if not 2 <= len(matn) <= 40 or "\n" in matn: return yoz(chat, "Nomni bitta qatorda, 40 harfgacha yozing.")
-        h.update(nom=matn, q="logo"); saqla(chat, h)
-        return yoz(chat, "Endi <b>logotipni</b> rasm yoki fayl qilib yuboring. Foni shaffof PNG bo‘lsa, eng chiroylisi chiqadi.", tugma([("Logotipsiz davom etish", "logosiz")]))
-    if q == "logo":
+        h.update(nom=matn, soha=chizma.soha_top(matn), logo=None, belgi=None)
+        return logo_taklif(chat, h, 0) if h["soha"] else soha_sora(chat, h)
+    if q == "soha" and not (m.get("photo") or m.get("document")): return soha_sora(chat, h)
+    if q in ("logo", "soha"):
         d = m.get("document") or {}; f = d if (d.get("mime_type") in ("image/png", "image/jpeg", "image/webp")) else (m.get("photo") or [None])[-1]
-        if not f or f.get("file_size", 0) > 10_000_000: return yoz(chat, "PNG yoki JPG rasm yuboring (10 MB gacha), yoki logotipsiz davom eting.", tugma([("Logotipsiz davom etish", "logosiz")]))
-        h.update(logo=f["file_id"], q="matn"); saqla(chat, h); return matn_sora(chat)
+        if not f or f.get("file_size", 0) > 10_000_000: return yoz(chat, "Yuqoridagi variantlardan birini tanlang yoki o‘z logotipingizni PNG/JPG qilib yuboring (10 MB gacha).", tugma([("👀 Variantlarni qayta ko‘rsatish", "yana:0")]))
+        h.update(logo=f["file_id"], belgi=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if q == "matn":
         if not 3 <= len(matn) <= 90 or len(video.ol(matn, 26)) > 4: return yoz(chat, "Tabrikni qisqaroq yozing: 90 harfgacha, ko‘pi bilan 4 qator.")
         h["matn"] = matn; return tasdiq(chat, h)
@@ -126,6 +128,20 @@ def xabar(m):
         return yoz(chat, "Rahmat! To‘lov tekshirilgach, videoni shu yerga yuboraman.")
     egaga(f"💬 {x(h.get('nom') or m['chat'].get('first_name', 'Mijoz'))} yozdi (javob uchun shu xabarga «Ответить» qiling):", chat, None, m["message_id"])
     if q != "odam": yoz(chat, "Xabaringizni Axrorga yetkazdim, o‘zi javob beradi.", BOSH if q == "bosh" else None)
+
+def soha_sora(chat, h):
+    h["q"] = "soha"; saqla(chat, h); t = [(v[0], f"soha:{k}") for k, v in chizma.SOHA.items()]
+    yoz(chat, "Nomingizga mos logotip chizib beraman. Faoliyatingiz qaysi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*[t[i:i + 2] for i in range(0, len(t), 2)]))
+
+def logo_taklif(chat, h, bosh):
+    """Bot o'zi o'ylab topgan uchta logotipni ko'rsatadi."""
+    h["q"] = "logo"; saqla(chat, h)
+    with tempfile.TemporaryDirectory() as p:
+        yol = Path(p) / "logotiplar.png"; chizma.tanlov(h["nom"], h["soha"], bosh, yol)
+        tg("sendPhoto", fayl=("photo", yol), chat_id=chat, parse_mode="HTML",
+           caption=f"<b>{x(h['nom'])}</b> uchun uchta logotip o‘ylab topdim. Qaysi biri yoqdi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>",
+           reply_markup=tugma([(f"{i + 1}️⃣", f"belgi:{bosh + i}") for i in range(3)], [("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")],
+                              [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]))
 
 def matn_sora(chat): yoz(chat, "<b>Tabrik matnini</b> yozing, 90 harfgacha. Masalan:\n\n<i>Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin</i>",
                          tugma([("Shu matnni ishlatish", "tayyormatn")]))
@@ -148,7 +164,12 @@ def bosildi(c):
         if q in (None, "bosh"): saqla(chat, {"q": "bosh"})
         return yoz(chat, "Savolingizni yozing, Axrorga yetkazaman.")
     if d == "buyurtma": saqla(chat, {"q": "nom", "id": uuid.uuid4().hex[:8], "tuz": h.get("tuz", 0)}); return yoz(chat, "Boshladik! Videoda chiqadigan <b>kompaniya nomini</b> yozing.")
-    if d == "logosiz" and q == "logo": h.update(logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
+    if q in ("logo", "soha"):
+        if d == "sohalar": return soha_sora(chat, h)
+        if d.startswith("soha:") and d[5:] in chizma.SOHA: h["soha"] = d[5:]; return logo_taklif(chat, h, 0)
+        if d.startswith("yana:") and d[5:].isdigit(): h["soha"] = h.get("soha") or "boshqa"; return logo_taklif(chat, h, int(d[5:]) % 18)
+        if d.startswith("belgi:") and d[6:].isdigit(): h.update(belgi=int(d[6:]) % 18, logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
+    if d == "logosiz" and q == "logo": h.update(logo=None, belgi=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if d == "tayyormatn" and q == "matn": h["matn"] = "Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin"; return tasdiq(chat, h)
     if d == "yasa" and q == "tasdiq":
         if h.get("tuz", 0) >= 3: return yoz(chat, "Bepul namunalar soni tugadi. O‘zgartirish uchun Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
@@ -166,6 +187,8 @@ def ishchi():
                 if h.get("logo"):
                     yol = tg("getFile", file_id=h["logo"])["file_path"]; logo = Path(p) / "logo"
                     logo.write_bytes(yukla(yol))
+                elif h.get("belgi") is not None:
+                    logo = Path(p) / "belgi.png"; chizma.chiz(h["nom"], h.get("soha"), h["belgi"]).save(logo)
                 nam = h["tur"] == "namuna"; chiq = Path(p) / ("namuna.mp4" if nam else "tabrik-videosi.mp4")
                 bosh = time.time(); video.yasa(h["nom"], h["matn"], logo, chiq, p, nam); log.info("video yasaldi (%s): %.0f s", h["tur"], time.time() - bosh)
                 if nam:

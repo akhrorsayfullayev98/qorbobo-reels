@@ -11,7 +11,7 @@ class H(BaseHTTPRequestHandler):
         b=s.rfile.read(int(s.headers["Content-Length"])); m=s.path.split("/")[-1]; n[0]+=1
         if s.headers["Content-Type"].startswith("multipart"):
             p={k.decode():v.decode() for k,v in re.findall(rb'name="(\w+)"\r\n\r\n(.*?)\r\n',b[:6000],re.S)}
-            i=b.index(b"video/mp4\r\n\r\n")+13; open(f"/tmp/chiq-{n[0]}.mp4","wb").write(b[i:b.rindex(b"\r\n--")]); p["fayl"]=f"/tmp/chiq-{n[0]}.mp4"
+            i=b.index(b"\r\n\r\n",b.index(b"Content-Type: "))+4; e="png" if m=="sendPhoto" else "mp4"; open(f"/tmp/chiq-{n[0]}.{e}","wb").write(b[i:b.rindex(b"\r\n--")]); p["fayl"]=f"/tmp/chiq-{n[0]}.{e}"; p["reply_markup"]=json.loads(p.get("reply_markup","{}"))
         else: p=json.loads(b)
         if m!="answerCallbackQuery": out.append((m,p,n[0]))
         s.o({"ok":True,"result":{"file_path":"x.png"} if m=="getFile" else {"message_id":n[0],"video":{"file_id":"V"}}})
@@ -43,9 +43,13 @@ def rss(): return int(re.search(r"VmHWM:\s+(\d+)",open(f"/proc/{b.pid}/status").
 try:
     ok("soxta webhook rad etiladi",post({"message":{}},"x")==403)
     uz(); threading.Timer(4,yoq).start(); msg(5,"/start"); ok("suhbatda aloqa 4 soniya uzilsa ham javob keladi",len(out)>0); ok("salom, bot ekanini aytadi","avtomatik" in last(5)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("logotip soʻraladi","logotip" in last(5)[1]["text"])
-    msg(5,"nima bu"); ok("notoʻgʻri logotip ushlanadi","PNG" in last(5)[1]["text"])
-    msg(5,document={"file_id":"L","mime_type":"image/png","file_size":999}); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
+    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("nomdan soha topildi, 3 logotip yuborildi",last(5)[0]=="sendPhoto"); r1=open(last(5)[1]["fayl"],"rb").read(); print("   ",last(5)[1]["fayl"])
+    msg(5,"nima bu"); ok("notoʻgʻri javob ushlanadi","PNG" in last(5)[1]["text"])
+    btn(5,"yana:3"); ok("boshqa variantlar boshqacha",open(last(5)[1]["fayl"],"rb").read()!=r1); btn(5,"belgi:5"); ok("tanlovdan keyin matn soʻraladi","Tabrik matnini" in last(5)[1]["text"])
+    btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",last(5)[0]=="sendPhoto")
+    msg(6,"/start"); btn(6,"buyurtma"); msg(6,"Zanon"); msg(6,photo=[{"file_id":"C","file_size":9}]); ok("oʻz logotipi ham qabul qilinadi","Tabrik matnini" in last(6)[1]["text"])
+    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>")
+    btn(5,"belgi:2"); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
     msg(5,"Qadrli mehmonlar! Yangi yil muborak, qishda sizni kutamiz"); ok("tekshiruv, HTML xavfsiz","&lt;Mehmonxona&gt;" in last(5)[1]["text"])
     btn(5,"yasa"); btn(5,"yasa"); time.sleep(1)
     b.kill(); b.wait(); subprocess.run(["pkill","-f","asos540.mp4"]); b=bot(); print("    (bot yarim yoʻlda oʻchirib yoqildi)")
