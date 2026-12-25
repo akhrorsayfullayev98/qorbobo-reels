@@ -151,7 +151,9 @@ def prepare(title, tag, state, build):
 
 def publish(ig, url, caption):
     user = ig.account()
-    box = ig.call("POST", f"{user}/media", body={"media_type": "REELS", "video_url": url, "caption": caption})["id"]
+    # is_ai_generated: Instagram'ning rasmiy "AI info" belgisi. Belgi qabul qilinmasa, video joylanmaydi.
+    box = ig.call("POST", f"{user}/media", body={
+        "media_type": "REELS", "video_url": url, "caption": caption, "is_ai_generated": True})["id"]
     for _ in range(45):
         time.sleep(POLL)
         status = ig.call("GET", box, {"fields": "status_code,status"})

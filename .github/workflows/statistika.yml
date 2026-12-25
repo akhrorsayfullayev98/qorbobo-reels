@@ -1,0 +1,15 @@
+name: Statistika
+on:
+  workflow_dispatch: # faqat qo'lda ishga tushadi, hech narsa joylamaydi
+permissions:
+  contents: read
+jobs:
+  oqish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet numpy opencv-python-headless
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: python3 statistika.py
