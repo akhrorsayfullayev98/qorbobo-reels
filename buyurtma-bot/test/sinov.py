@@ -39,21 +39,22 @@ def kut(f,s=400):
         if f(): return time.time()-t
         time.sleep(.5)
     return None
+def rasm(c): return kut(lambda:last(c)[0]=="sendPhoto",60)
 def rss(): return int(re.search(r"VmHWM:\s+(\d+)",open(f"/proc/{b.pid}/status").read())[1])//1024
 try:
     ok("soxta webhook rad etiladi",post({"message":{}},"x")==403)
     uz(); threading.Timer(4,yoq).start(); msg(5,"/start"); ok("suhbatda aloqa 4 soniya uzilsa ham javob keladi",len(out)>0); ok("salom, bot ekanini aytadi","avtomatik" in last(5)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("nomdan soha topildi, 3 logotip yuborildi",last(5)[0]=="sendPhoto"); r1=open(last(5)[1]["fayl"],"rb").read(); print("   ",last(5)[1]["fayl"])
+    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("nomdan soha topildi, 3 logotip yuborildi",rasm(5)); r1=open(last(5)[1]["fayl"],"rb").read(); print("   ",last(5)[1]["fayl"])
     msg(5,"nima bu"); ok("notoʻgʻri javob ushlanadi","PNG" in last(5)[1]["text"])
-    btn(5,"yana:3"); ok("boshqa variantlar boshqacha",open(last(5)[1]["fayl"],"rb").read()!=r1); btn(5,"belgi:5"); ok("tanlovdan keyin matn soʻraladi","Tabrik matnini" in last(5)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",last(5)[0]=="sendPhoto")
+    btn(5,"yana:3"); rasm(5); ok("boshqa variantlar boshqacha",open(last(5)[1]["fayl"],"rb").read()!=r1); btn(5,"belgi:5"); ok("tanlovdan keyin matn soʻraladi","Tabrik matnini" in last(5)[1]["text"])
+    btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",rasm(5)); k=len(out); btn(5,"yana:3"); btn(5,"yana:6"); btn(5,"yana:9"); time.sleep(9); ok("tez-tez bosilsa faqat oxirgisi keladi",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m,p,_ in out[k:] if m=="sendPhoto"]==["belgi:9"])
     ro=[p for m,p,_ in out if m=="setMyCommands"]; ok("buyruqlar roʻyxati Telegramga berildi",len(ro)>=2 and len(ro[0]["commands"])==6 and ro[1]["scope"]["chat_id"]==7)
     ok("roʻyxat qoidaga mos",all(re.fullmatch(r"[a-z0-9_]{1,32}",k["command"]) and 1<=len(k["description"])<=256 for k in ro[1]["commands"]))
     msg(6,"/buyurtma"); ok("/buyurtma","kompaniya nomini" in last(6)[1]["text"]); msg(6,"/narx"); ok("/narx nom sifatida olinmaydi","150 000" in last(6)[1]["text"])
     msg(6,"/namuna"); ok("/namuna",last(6)[0]=="sendVideo"); msg(6,"/aloqa"); ok("/aloqa","Axrorga yetkazaman" in last(6)[1]["text"]); msg(6,"/xato"); msg(6,"/"); ok("nomaʼlum buyruqda roʻyxat","/bekor" in last(6)[1]["text"])
     msg(6,"/id"); ok("/id","6" in last(6)[1]["text"]); msg(6,"/bekor"); ok("/bekor","Bekor qilindi" in last(6)[1]["text"])
     msg(6,"/start"); btn(6,"buyurtma"); msg(6,"Zanon"); msg(6,photo=[{"file_id":"C","file_size":9}]); ok("oʻz logotipi ham qabul qilinadi","Tabrik matnini" in last(6)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>")
+    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); rasm(5)
     btn(5,"belgi:2"); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
     msg(5,"Qadrli mehmonlar! Yangi yil muborak, qishda sizni kutamiz"); ok("tekshiruv, HTML xavfsiz","&lt;Mehmonxona&gt;" in last(5)[1]["text"])
     btn(5,"yasa"); btn(5,"yasa"); time.sleep(1)

@@ -9,7 +9,7 @@ Sozlamalar (muhit o'zgaruvchilari):
   REDIS_URL   buyurtmalar saqlanadigan joy
 Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
 """
-import hashlib, html, json, logging, os, queue, re, tempfile, threading, time, urllib.error, urllib.request, uuid
+import hashlib, html, json, logging, os, queue, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
@@ -22,7 +22,7 @@ API = os.environ.get("TG_API", "https://api.telegram.org")
 NARX = int(os.environ.get("NARX") or 150000); KARTA = os.environ.get("KARTA", "").strip()
 SIR = hashlib.sha256(("webhook" + TOKEN).encode()).hexdigest()[:40]
 db = redis.from_url(os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"), decode_responses=True)
-navbat = queue.Queue(); KUN = 86400
+navbat, rasmlar = queue.Queue(), queue.Queue(); KUN = 86400
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s"); log = logging.getLogger("bot")
 PUL = f"{NARX:,}".replace(",", " ") + " so‘m"
 Image.MAX_IMAGE_PIXELS = 40_000_000
@@ -38,7 +38,7 @@ def tg(usul, fayl=None, **p):
         tana += Path(yol).read_bytes() + f"\r\n--{ch}--\r\n".encode(); tur = f"multipart/form-data; boundary={ch}"
     else: tana = json.dumps(p).encode(); tur = "application/json"
     # Aloqa uzilsa qayta urinadi. Suhbatda ~15 soniya, video yuboruvchi oqimda ~8 daqiqa.
-    sabrli = threading.current_thread().name == "ishchi"
+    sabrli = threading.current_thread().name in ("ishchi", "rassom")
     kutish = (2, 5, 10, 20, 40, 60, 90, 120, 120) if sabrli else (1, 2, 4, 8)
     for urinish, tanaffus in enumerate(kutish + (None,), 1):
         sor = urllib.request.Request(f"{API}/bot{TOKEN}/{usul}", data=tana, headers={"Content-Type": tur})
@@ -78,7 +78,7 @@ def egaga(matn, chat, tg_=None, nusxa=None):
 
 SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).\n\n"
          "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlayman: qishga aylanadigan manzara, Qorbobo, "
-         f"logotip va tabrigingiz bilan, 48 soniya. Logotipingiz bo‘lmasa, nomingizga mosini o‘zim chizib beraman. Video sun’iy intellekt yordamida yaratilgan.\n\n"
+         f"logotip va tabrigingiz bilan, 48 soniya. Logotipingiz bo‘lmasa, nomingizga mos 3D logotipni o‘zim chizib beraman. Video sun’iy intellekt yordamida yaratilgan.\n\n"
          f"Narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz.")
 BOSH = tugma([("🎬 Buyurtma berish", "buyurtma")], [("👀 Tayyor videoni ko‘rish", "korish")], [("💬 Axrorga yozish", "odam")])
 
@@ -155,15 +155,33 @@ def soha_sora(chat, h):
     h["q"] = "soha"; saqla(chat, h); t = [(v[0], f"soha:{k}") for k, v in chizma.SOHA.items()]
     yoz(chat, "Nomingizga mos logotip chizib beraman. Faoliyatingiz qaysi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*[t[i:i + 2] for i in range(0, len(t), 2)]))
 
+def logo3d(amal, nom, soha, n, yol):
+    subprocess.run([sys.executable, str(BU / "logo3d.py"), amal, nom, soha or "boshqa", str(n), str(yol)], check=True, timeout=600)
+
 def logo_taklif(chat, h, bosh):
-    """Bot o'zi o'ylab topgan uchta logotipni ko'rsatadi."""
-    h["q"] = "logo"; saqla(chat, h)
-    with tempfile.TemporaryDirectory() as p:
-        yol = Path(p) / "logotiplar.png"; chizma.tanlov(h["nom"], h["soha"], bosh, yol)
-        tg("sendPhoto", fayl=("photo", yol), chat_id=chat, parse_mode="HTML",
-           caption=f"<b>{x(h['nom'])}</b> uchun uchta logotip o‘ylab topdim. Qaysi biri yoqdi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>",
-           reply_markup=tugma([(f"{i + 1}️⃣", f"belgi:{bosh + i}") for i in range(3)], [("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")],
-                              [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]))
+    """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
+    h.update(q="logo", bosh=bosh); saqla(chat, h); db.sadd("rasmlar", chat); rasmlar.put(chat)
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip chizyapman, yarim daqiqacha kuting...")
+
+def rassom():
+    while True:
+        chat = rasmlar.get(); h = ol(chat)
+        try:
+            if h.get("q") != "logo" or not rasmlar.empty() and chat in list(rasmlar.queue): continue
+            bosh = h.get("bosh", 0)
+            with tempfile.TemporaryDirectory() as p:
+                yol = Path(p) / "logotiplar.png"; b = time.time(); logo3d("tanlov", h["nom"], h.get("soha"), bosh, yol); log.info("logotiplar chizildi: %.0f s", time.time() - b)
+                y = ol(chat)
+                if y.get("q") != "logo" or (y.get("nom"), y.get("soha"), y.get("bosh")) != (h["nom"], h.get("soha"), h.get("bosh")): continue  # mijoz boshqasiga o'tgan
+                tg("sendPhoto", fayl=("photo", yol), chat_id=chat, parse_mode="HTML",
+                   caption="Qaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>",
+                   reply_markup=tugma([(f"{i + 1}️⃣", f"belgi:{bosh + i}") for i in range(3)], [("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")],
+                                      [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]))
+        except Exception:
+            log.exception("logotip chizilmadi")
+            try: yoz(chat, "Logotip chizishda nosozlik chiqdi.", tugma([("🔁 Qayta urinish", f"yana:{h.get('bosh', 0)}")], [("Logotipsiz davom etish", "logosiz")]))
+            except Exception: log.exception("xabar ketmadi")
+        finally: db.srem("rasmlar", chat)
 
 def matn_sora(chat): yoz(chat, "<b>Tabrik matnini</b> yozing, 90 harfgacha. Masalan:\n\n<i>Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin</i>",
                          tugma([("Shu matnni ishlatish", "tayyormatn")]))
@@ -211,9 +229,9 @@ def ishchi():
                     yol = tg("getFile", file_id=h["logo"])["file_path"]; logo = Path(p) / "logo"
                     logo.write_bytes(yukla(yol))
                 elif h.get("belgi") is not None:
-                    logo = Path(p) / "belgi.png"; chizma.chiz(h["nom"], h.get("soha"), h["belgi"]).save(logo)
+                    logo = Path(p) / "belgi.png"; logo3d("bitta", h["nom"], h.get("soha"), h["belgi"], logo)
                 nam = h["tur"] == "namuna"; chiq = Path(p) / ("namuna.mp4" if nam else "tabrik-videosi.mp4")
-                bosh = time.time(); video.yasa(h["nom"], h["matn"], logo, chiq, p, nam); log.info("video yasaldi (%s): %.0f s", h["tur"], time.time() - bosh)
+                bosh = time.time(); video.yasa(h["nom"], h["matn"], logo, chiq, p, nam, uch=not h.get("logo") and h.get("belgi") is not None); log.info("video yasaldi (%s): %.0f s", h["tur"], time.time() - bosh)
                 if nam:
                     h["q"] = "korib"; saqla(chat, h)  # tugma videodan keyin darhol bosilishi mumkin
                     tg("sendVideo", fayl=("video", chiq), chat_id=chat, caption="Namuna tayyor! Yakuniy videoda NAMUNA yozuvi bo‘lmaydi, sifati ham yuqori.",
@@ -249,7 +267,8 @@ class Kirish(BaseHTTPRequestHandler):
 
 def main():
     for chat in db.smembers("ishlar"): navbat.put(int(chat))  # qayta ishga tushganda yarim qolgan ishlar
-    threading.Thread(target=ishchi, name="ishchi", daemon=True).start()
+    for chat in db.smembers("rasmlar"): rasmlar.put(int(chat))
+    threading.Thread(target=ishchi, name="ishchi", daemon=True).start(); threading.Thread(target=rassom, name="rassom", daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
     manzil = os.environ.get("RENDER_EXTERNAL_URL")
     if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")

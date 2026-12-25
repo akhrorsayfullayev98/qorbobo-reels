@@ -1,11 +1,10 @@
-"""Kompaniya nomi va sohasiga mos original logotip chizadi. Bir xil nom va raqam doim bir xil logotip beradi."""
-import json, math, re, zlib
+"""Kompaniya nomidan sohani, belgi va ranglarni tanlaydi. Rasmini logo3d.py chizadi."""
+import json, re
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageFont
 BU = Path(__file__).resolve().parent
 BELGI = json.loads((BU / "shrift/belgilar.json").read_text())
-MONT, FA = str(BU / "shrift/Montserrat.ttf"), str(BU / "shrift/fa-solid-900.ttf")
-S = 4  # silliq chekka uchun kattalashtirib chiziladi
+MONT = str(BU / "shrift/Montserrat.ttf")
 
 # soha: (tugma yozuvi, belgilar, ranglar, so'z boshlari, aynan mos so'zlar)
 SOHA = {
@@ -60,47 +59,7 @@ def harflar(nom, soha):
     return "".join(w[0] for w in asosiy[:2]).upper() or "K"
 
 def rgb(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-def toq(c, k=.62): return tuple(int(v * k) for v in c)
-def och(c, k=.86): return tuple(int(v + (255 - v) * k) for v in c)
-def kopburchak(n, r, c, bur): return [(c + r * math.cos(bur + 2 * math.pi * i / n), c + r * math.sin(bur + 2 * math.pi * i / n)) for i in range(n)]
-
-def ikon(d, nom, x, y, o, rang):
-    b = chr(BELGI[nom]); f = ImageFont.truetype(FA, 100); l, t, r, p = f.getbbox(b)
-    f = ImageFont.truetype(FA, int(100 * o / max(r - l, p - t))); l, t, r, p = f.getbbox(b)
-    d.text((x - (l + r) / 2, y - (t + p) / 2), b, font=f, fill=rang)
-
 def yozuv(d, matn, x, y, o, rang):
     f = ImageFont.truetype(MONT, 100); f.set_variation_by_axes([800]); l, t, r, p = f.getbbox(matn)
     f = ImageFont.truetype(MONT, int(100 * min(o / (r - l), o * .8 / (p - t)))); f.set_variation_by_axes([800]); l, t, r, p = f.getbbox(matn)
     d.text((x - (l + r) / 2, y - (t + p) / 2), matn, font=f, fill=rang)
-
-def chiz(nom, soha, n):
-    """n-variant, 512x512 shaffof rasm."""
-    _, belgilar, ranglar, *_ = SOHA.get(soha) or SOHA["boshqa"]
-    u = zlib.crc32(soda(nom).encode()); R = 512 * S; c = R / 2; oq = (255, 255, 255)
-    shakl, davr = n % 3, n // 3
-    rang = rgb(ranglar[(u + n + davr) % 3]); b = belgilar[(n + davr) % 3]
-    im = Image.new("RGBA", (R, R)); d = ImageDraw.Draw(im)
-    if shakl == 0:      # to'la doira, ichida oq halqa va belgi
-        r = 250 * S; d.ellipse((c - r, c - r, c + r, c + r), fill=rang)
-        r = 222 * S; d.ellipse((c - r, c - r, c + r, c + r), outline=oq, width=7 * S); ikon(d, b, c, c, 250 * S, oq)
-    elif shakl == 1:    # bosh harflar halqada, pastda kichik belgi
-        r = 236 * S; d.ellipse((c - r, c - r, c + r, c + r), fill=och(rang), outline=rang, width=22 * S)
-        yozuv(d, harflar(nom, soha), c, c - 30 * S, 250 * S, toq(rang))
-        q, y = 74 * S, c + 176 * S; d.ellipse((c - q, y - q, c + q, y + q), fill=rang, outline=oq, width=10 * S); ikon(d, b, c, y, 78 * S, oq)
-    else:               # burchagi yumaloq olti/sakkiz qirrali nishon
-        k = 6 if davr % 2 == 0 else 8; p = kopburchak(k, 214 * S, c, math.pi / k if k == 8 else math.pi / 2)
-        d.polygon(p, fill=toq(rang, .8)); d.line(p + p[:2], fill=toq(rang, .8), width=64 * S, joint="curve")
-        for x, y in p: d.ellipse((x - 32 * S, y - 32 * S, x + 32 * S, y + 32 * S), fill=toq(rang, .8))
-        p = kopburchak(k, 196 * S, c, math.pi / k if k == 8 else math.pi / 2); d.line(p + p[:2], fill=och(rang, .6), width=8 * S, joint="curve")
-        ikon(d, b, c, c, 220 * S, oq)
-    return im.resize((512, 512), Image.LANCZOS)
-
-def tanlov(nom, soha, bosh, yol):
-    """Uchta variantni raqamlab bitta rasmga joylaydi."""
-    im = Image.new("RGB", (1080, 470), (247, 249, 252)); d = ImageDraw.Draw(im)
-    for i in range(3):
-        x = 30 + i * 350; d.rounded_rectangle((x, 30, x + 320, 440), 28, fill="white", outline=(222, 228, 236), width=2)
-        l = chiz(nom, soha, bosh + i).resize((250, 250), Image.LANCZOS); im.paste(l, (x + 35, 60), l)
-        d.ellipse((x + 132, 346, x + 188, 402), fill=(20, 44, 84)); yozuv(d, str(i + 1), x + 160, 374, 26, "white")
-    im.save(yol)

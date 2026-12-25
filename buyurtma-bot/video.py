@@ -32,19 +32,23 @@ def lavha(im, x, y, w, h, r):
     im.alpha_composite(soya.filter(ImageFilter.GaussianBlur(14)))
     ImageDraw.Draw(im).rounded_rectangle((x, y, x + w, y + h), r, fill=(255, 255, 255, 238))
 
-def qatlamlar(nom, matn, logo, papka):
-    H1, ph = 210, 168
+def qatlamlar(nom, matn, logo, papka, uch=False):
+    """uch=True: logo tayyor 3D lavha (nomi ichida), oq lavha chizilmaydi."""
+    H1, ph = 216, 168
     im = Image.new("RGBA", (W, H1)); lg = None
-    if logo:
-        lg = Image.open(logo).convert("RGBA"); quti = lg.getbbox()
-        if quti: lg = lg.crop(quti)
-        lg.thumbnail((200, 124), Image.LANCZOS)
-    joy = (lg.width + 28) if lg else 0
-    f, _ = sigdir([nom], MONT, 46, 700, 800 - joy)
-    pw = int(80 + joy + f.getlength(nom)); x = (W - pw) // 2
-    lavha(im, x, 16, pw, ph, ph // 2)
-    if lg: im.alpha_composite(lg, (x + 40, 16 + (ph - lg.height) // 2))
-    ImageDraw.Draw(im).text((x + 40 + joy, 16 + ph / 2), nom, font=f, fill=NAVY, anchor="lm")
+    if uch:
+        with Image.open(logo) as l3: im.alpha_composite(l3.convert("RGBA"), ((W - l3.width) // 2, 0))
+    else:
+        if logo:
+            lg = Image.open(logo).convert("RGBA"); quti = lg.getbbox()
+            if quti: lg = lg.crop(quti)
+            lg.thumbnail((200, 124), Image.LANCZOS)
+        joy = (lg.width + 28) if lg else 0
+        f, _ = sigdir([nom], MONT, 46, 700, 800 - joy)
+        pw = int(80 + joy + f.getlength(nom)); x = (W - pw) // 2
+        lavha(im, x, 16, pw, ph, ph // 2)
+        if lg: im.alpha_composite(lg, (x + 40, 16 + (ph - lg.height) // 2))
+        ImageDraw.Draw(im).text((x + 40 + joy, 16 + ph / 2), nom, font=f, fill=NAVY, anchor="lm")
     q1 = papka / "q1.png"; im.save(q1)
     qat = ol(matn, 26)
     f, o = sigdir(qat, LORA, 60, 600, 820); qadam = int(o * 1.36)
@@ -58,22 +62,22 @@ def qatlamlar(nom, matn, logo, papka):
     q3 = papka / "q3.png"; belgi.save(q3)
     return q1, q2, q3
 
-def yasa(nom, matn, logo, chiqish, papka, namuna):
+def yasa(nom, matn, logo, chiqish, papka, namuna, uch=False):
     """namuna=True: kichik, ustida NAMUNA yozuvi bor ko'rish nusxasi."""
-    papka = Path(papka); q1, q2, q3 = qatlamlar(nom, matn, logo, papka)
+    papka = Path(papka); q1, q2, q3 = qatlamlar(nom, matn, logo, papka, uch)
     k = 2 if namuna else 1  # namuna yarim o'lchamli asosda yasaladi, bir necha barobar tez
     if namuna:
         for q in (q1, q2, q3):
             with Image.open(q) as r: r.resize((r.width // 2, r.height // 2), Image.LANCZOS).save(q)
     fil = ("[1]format=rgba,fade=in:st=0.6:d=0.8:alpha=1[a];[2]format=rgba,fade=in:st=39:d=1:alpha=1[b];"
            f"[0][a]overlay=0:{219 // k}:shortest=1[c];[c][b]overlay=0:{421 // k}:shortest=1[d]")
-    b = ["ffmpeg", "-v", "error", "-y", "-threads", "2", "-i", str(BU / ("asos540.mp4" if namuna else "asos.mp4"))]
+    b = ["ffmpeg", "-v", "error", "-y", "-filter_complex_threads", "1", "-threads", "1", "-i", str(BU / ("asos540.mp4" if namuna else "asos.mp4"))]
     for q in (q1, q2): b += ["-loop", "1", "-framerate", "30", "-i", str(q)]
     if namuna:
         b += ["-i", str(q3)]; fil += ";[d][3]overlay=0:450,format=yuv420p[v]"
         kod = ["-crf", "26"]
     else:
         fil += ";[d]format=yuv420p[v]"; kod = ["-crf", "23", "-maxrate", "6M", "-bufsize", "8M"]
-    b += ["-filter_complex", fil, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", *kod,
+    b += ["-filter_complex", fil, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-threads", "1", "-x264-params", "rc-lookahead=0:mbtree=0:sync-lookahead=0:ref=1:bframes=0", *kod,
           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(chiqish)]
     subprocess.run(b, check=True, timeout=3000)
