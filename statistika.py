@@ -33,12 +33,22 @@ def main():
     if not token:
         sys.exit("IG_TOKEN kiritilmagan.")
     ig = Instagram(token)
+    if not ig.instagram_login:
+        try:
+            given = {p["permission"] for p in ig.call("GET", "me/permissions").get("data", []) if p["status"] == "granted"}
+            for need in ("instagram_basic", "instagram_content_publish", "instagram_manage_insights", "pages_read_engagement"):
+                print(f"Ruxsat {need}: {'bor' if need in given else 'YO‘Q'}")
+        except ApiError as error:
+            print(f"Ruxsatlar o'qilmadi: HTTP {error.status}, kod {error.code}")
     try:
         user = ig.account()
-        info = ig.call("GET", user if not ig.instagram_login else "me", {"fields": "followers_count,media_count"})
     except ApiError as error:
-        sys.exit(f"Akkaunt o'qilmadi: HTTP {error.status}, kod {error.code}")
-    print(f"Obunachilar: {info.get('followers_count')}, postlar: {info.get('media_count')}")
+        sys.exit(f"Akkaunt topilmadi: HTTP {error.status}, kod {error.code}")
+    try:
+        info = ig.call("GET", user if not ig.instagram_login else "me", {"fields": "followers_count"})
+        print(f"Obunachilar: {info.get('followers_count')}")
+    except ApiError as error:
+        print(f"Obunachilar soni o'qilmadi: HTTP {error.status}, kod {error.code}")
 
     print("Davlatlar (obunachilar):")
     found = rows(ask(ig, user, metric="follower_demographics", period="lifetime", metric_type="total_value",
