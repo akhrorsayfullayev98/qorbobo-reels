@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Tabrik videosi buyurtma boti: suhbat, namuna, to'lov tasdig'i, tayyor videoni yuborish.
+
+Sozlamalar (muhit o'zgaruvchilari):
+  BOT_TOKEN   BotFather bergan token (maxfiy)
+  EGA_ID      egasining Telegram raqami (/id buyrug'i ko'rsatadi)
+  KARTA       to'lov ma'lumoti, ixtiyoriy; bo'lmasa, egasi mijozga o'zi yozadi
+  NARX        so'mda, standart 150000
+  REDIS_URL   buyurtmalar saqlanadigan joy
+Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
+"""
+import hashlib, html, json, logging, os, queue, re, tempfile, threading, urllib.error, urllib.request, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import redis
+from PIL import Image
+import video
+BU = Path(__file__).resolve().parent
+TOKEN = os.environ.get("BOT_TOKEN", "").strip(); EGA = int(os.environ.get("EGA_ID") or 0)
+API = os.environ.get("TG_API", "https://api.telegram.org")
+NARX = int(os.environ.get("NARX") or 150000); KARTA = os.environ.get("KARTA", "").strip()
+SIR = hashlib.sha256(("webhook" + TOKEN).encode()).hexdigest()[:40]
+db = redis.from_url(os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"), decode_responses=True)
+navbat = queue.Queue(); KUN = 86400
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s"); log = logging.getLogger("bot")
+PUL = f"{NARX:,}".replace(",", " ") + " so‘m"
+Image.MAX_IMAGE_PIXELS = 40_000_000
+
+def tg(usul, fayl=None, **p):
+    """Telegram so'rovi. Xato matnida token chiqmaydi."""
+    if fayl:
+        nom, yol = fayl; ch = uuid.uuid4().hex; tana = b""
+        for k, v in p.items():
+            v = v if isinstance(v, str) else json.dumps(v)
+            tana += f'--{ch}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+        tana += f'--{ch}\r\nContent-Disposition: form-data; name="{nom}"; filename="{Path(yol).name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode()
+        tana += Path(yol).read_bytes() + f"\r\n--{ch}--\r\n".encode(); tur = f"multipart/form-data; boundary={ch}"
+    else: tana = json.dumps(p).encode(); tur = "application/json"
+    sor = urllib.request.Request(f"{API}/bot{TOKEN}/{usul}", data=tana, headers={"Content-Type": tur})
+    try:
+        with urllib.request.urlopen(sor, timeout=300) as j: return json.load(j)["result"]
+    except urllib.error.HTTPError as x:
+        raise RuntimeError(f"{usul}: HTTP {x.code} {x.read()[:200].decode(errors='replace')}") from None
+
+def tugma(*qatorlar): return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in q] for q in qatorlar]}
+def yoz(chat, matn, tg_=None): return tg("sendMessage", chat_id=chat, text=matn, parse_mode="HTML", **({"reply_markup": tg_} if tg_ else {}))
+def ol(chat): return json.loads(db.get(f"h:{chat}") or "{}")
+def saqla(chat, h): db.set(f"h:{chat}", json.dumps(h), ex=30 * KUN)
+def x(s): return html.escape(str(s))
+
+def egaga(matn, chat, tg_=None, nusxa=None):
+    """Egasiga xabar; egasi unga «javob» qilib yozsa, matn mijozga boradi."""
+    if not EGA: return log.warning("EGA_ID yo'q")
+    for r in [yoz(EGA, matn, tg_)] + ([tg("copyMessage", chat_id=EGA, from_chat_id=chat, message_id=nusxa)] if nusxa else []):
+        db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
+
+SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).\n\n"
+         "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlayman: qishga aylanadigan manzara, Qorbobo, "
+         f"logotipingiz va tabrigingiz bilan, 48 soniya. Video sun’iy intellekt yordamida yaratilgan.\n\n"
+         f"Narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz.")
+BOSH = tugma([("🎬 Buyurtma berish", "buyurtma")], [("👀 Tayyor videoni ko‘rish", "korish")], [("💬 Axrorga yozish", "odam")])
+
+def namuna_yubor(chat):
+    fid = db.get("namuna")
+    if fid: tg("sendVideo", chat_id=chat, video=fid)
+    else: db.set("namuna", tg("sendVideo", fayl=("video", BU / "namuna.mp4"), chat_id=chat, supports_streaming=True, width=1080, height=1920)["video"]["file_id"])
+
+def tasdiq(chat, h):
+    h["q"] = "tasdiq"; saqla(chat, h)
+    yoz(chat, f"Tekshirib chiqing:\n\n<b>Nomi:</b> {x(h['nom'])}\n<b>Logotip:</b> {'bor' if h.get('logo') else 'yo‘q'}\n<b>Tabrik:</b>\n{x(h['matn'])}",
+        tugma([("✅ To‘g‘ri, namuna tayyorlang", "yasa")], [("✏️ Boshidan kiritish", "buyurtma")]))
+
+def tolov(chat, h):
+    h["q"] = "chek"; saqla(chat, h)
+    yoz(chat, f"Zo‘r! To‘lov: <b>{PUL}</b>\n\n" + (f"{x(KARTA)}\n\nTo‘lagach, chek rasmini shu yerga yuboring." if KARTA else
+        "To‘lov ma’lumotini Axror hozir shu yerga yozadi. To‘lagach, chek rasmini yuboring."))
+    egaga(f"💰 <b>{x(h['nom'])}</b> namunani ma’qulladi, {PUL} to‘lashga tayyor." + ("" if KARTA else "\nShu xabarga javob qilib to‘lov ma’lumotini yozing."), chat)
+
+def xabar(m):
+    chat = m["chat"]["id"]; matn = (m.get("text") or "").strip(); 
+    if m["chat"]["type"] != "private": return
+    if matn == "/id": return yoz(chat, f"Telegram raqamingiz: <code>{chat}</code>")
+    if chat == EGA and m.get("reply_to_message"):
+        kim = db.get(f"j:{m['reply_to_message']['message_id']}")
+        if kim: tg("copyMessage", chat_id=int(kim), from_chat_id=chat, message_id=m["message_id"]); return yoz(chat, "✓ Mijozga yuborildi")
+    h = ol(chat); q = h.get("q")
+    if matn.startswith("/start") or not q:
+        if q in ("yasalyapti", "chek", "kutish"): return yoz(chat, "Buyurtmangiz jarayonda. Savolingiz bo‘lsa, yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        saqla(chat, {"q": "bosh"}); return yoz(chat, SALOM, BOSH)
+    if q == "nom":
+        if not 2 <= len(matn) <= 40 or "\n" in matn: return yoz(chat, "Nomni bitta qatorda, 40 harfgacha yozing.")
+        h.update(nom=matn, q="logo"); saqla(chat, h)
+        return yoz(chat, "Endi <b>logotipni</b> rasm yoki fayl qilib yuboring. Foni shaffof PNG bo‘lsa, eng chiroylisi chiqadi.", tugma([("Logotipsiz davom etish", "logosiz")]))
+    if q == "logo":
+        d = m.get("document") or {}; f = d if (d.get("mime_type") in ("image/png", "image/jpeg", "image/webp")) else (m.get("photo") or [None])[-1]
+        if not f or f.get("file_size", 0) > 10_000_000: return yoz(chat, "PNG yoki JPG rasm yuboring (10 MB gacha), yoki logotipsiz davom eting.", tugma([("Logotipsiz davom etish", "logosiz")]))
+        h.update(logo=f["file_id"], q="matn"); saqla(chat, h); return matn_sora(chat)
+    if q == "matn":
+        if not 3 <= len(matn) <= 90 or len(video.ol(matn, 26)) > 4: return yoz(chat, "Tabrikni qisqaroq yozing: 90 harfgacha, ko‘pi bilan 4 qator.")
+        h["matn"] = matn; return tasdiq(chat, h)
+    if q == "chek" and (m.get("photo") or m.get("document")):
+        h["q"] = "kutish"; saqla(chat, h)
+        egaga(f"🧾 <b>{x(h['nom'])}</b> chek yubordi ({PUL}).\n<b>Bank ilovangizda pul tushganini tekshiring</b>, chek soxta bo‘lishi mumkin.", chat,
+              tugma([("✅ Pul tushdi, videoni yubor", f"pul:{chat}:{h['id']}")], [("❌ Pul tushmadi", f"yoq:{chat}:{h['id']}")]), m["message_id"])
+        return yoz(chat, "Rahmat! To‘lov tekshirilgach, videoni shu yerga yuboraman.")
+    egaga(f"💬 {x(h.get('nom') or m['chat'].get('first_name', 'Mijoz'))} yozdi (javob uchun shu xabarga «Ответить» qiling):", chat, None, m["message_id"])
+    if q != "odam": yoz(chat, "Xabaringizni Axrorga yetkazdim, o‘zi javob beradi.", BOSH if q == "bosh" else None)
+
+def matn_sora(chat): yoz(chat, "<b>Tabrik matnini</b> yozing, 90 harfgacha. Masalan:\n\n<i>Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin</i>",
+                         tugma([("Shu matnni ishlatish", "tayyormatn")]))
+
+def bosildi(c):
+    d = c.get("data", ""); kim = c["from"]["id"]
+    try: tg("answerCallbackQuery", callback_query_id=c["id"])
+    except RuntimeError: pass
+    if d.startswith(("pul:", "yoq:")):
+        if kim != EGA: return
+        amal, chat, bid = d.split(":"); chat = int(chat); h = ol(chat)
+        if h.get("id") != bid or h.get("q") != "kutish": return yoz(EGA, "Bu buyurtma allaqachon hal qilingan.")
+        if amal == "yoq": h["q"] = "chek"; saqla(chat, h); yoz(chat, "To‘lov hali ko‘rinmadi. Chekni tekshirib, qayta yuboring yoki savolingizni yozing."); return yoz(EGA, "Mijozga aytildi.")
+        h.update(q="yasalyapti", tur="toliq"); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
+        yoz(chat, "To‘lov tasdiqlandi ✅ Yakuniy videoni tayyorlayapman."); return yoz(EGA, "Tasdiqlandi, video tayyorlanyapti.")
+    chat = kim; h = ol(chat); q = h.get("q")
+    if q in ("yasalyapti", "kutish") and d != "odam": return yoz(chat, "Buyurtmangiz jarayonda, biroz kuting.")
+    if d == "korish": return namuna_yubor(chat)
+    if d == "odam":
+        if q in (None, "bosh"): saqla(chat, {"q": "bosh"})
+        return yoz(chat, "Savolingizni yozing, Axrorga yetkazaman.")
+    if d == "buyurtma": saqla(chat, {"q": "nom", "id": uuid.uuid4().hex[:8], "tuz": h.get("tuz", 0)}); return yoz(chat, "Boshladik! Videoda chiqadigan <b>kompaniya nomini</b> yozing.")
+    if d == "logosiz" and q == "logo": h.update(logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
+    if d == "tayyormatn" and q == "matn": h["matn"] = "Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin"; return tasdiq(chat, h)
+    if d == "yasa" and q == "tasdiq":
+        if h.get("tuz", 0) >= 3: return yoz(chat, "Bepul namunalar soni tugadi. O‘zgartirish uchun Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        h.update(q="yasalyapti", tur="namuna", tuz=h.get("tuz", 0) + 1); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
+        return yoz(chat, "Namunani tayyorlayapman, bir necha daqiqa kuting ⏳")
+    if d == "maqul" and q == "korib": return tolov(chat, h)
+
+def ishchi():
+    while True:
+        chat = navbat.get(); h = ol(chat)
+        try:
+            if h.get("q") != "yasalyapti": continue
+            with tempfile.TemporaryDirectory() as p:
+                logo = None
+                if h.get("logo"):
+                    yol = tg("getFile", file_id=h["logo"])["file_path"]; logo = Path(p) / "logo"
+                    with urllib.request.urlopen(f"{API}/file/bot{TOKEN}/{yol}", timeout=60) as r: logo.write_bytes(r.read(12_000_000))
+                nam = h["tur"] == "namuna"; chiq = Path(p) / ("namuna.mp4" if nam else "tabrik-videosi.mp4")
+                video.yasa(h["nom"], h["matn"], logo, chiq, p, nam)
+                if nam:
+                    h["q"] = "korib"; saqla(chat, h)  # tugma videodan keyin darhol bosilishi mumkin
+                    tg("sendVideo", fayl=("video", chiq), chat_id=chat, caption="Namuna tayyor! Yakuniy videoda NAMUNA yozuvi bo‘lmaydi, sifati ham yuqori.",
+                       supports_streaming=True, width=540, height=960, reply_markup=tugma([("✅ Yoqdi, to‘layman", "maqul")], [("✏️ O‘zgartirish", "buyurtma")]))
+                else:
+                    tg("sendDocument", fayl=("document", chiq), chat_id=chat, disable_content_type_detection=True,
+                       caption="Videongiz tayyor, rahmat! 🎄\n\nInstagram’ga joylaganda «AI» belgisini yoqing, aks holda video tavsiyalarga chiqmasligi mumkin.")
+                    h = {"q": "bosh"}; egaga(f"✅ Video mijozga yuborildi.", chat)
+            saqla(chat, h)
+        except Exception as xato:
+            log.exception("ish bajarilmadi"); h["q"] = "tasdiq" if h.get("tur") == "namuna" else "kutish"
+            if h.get("tur") == "namuna": h["tuz"] = max(0, h.get("tuz", 1) - 1)
+            saqla(chat, h)
+            try:
+                yoz(chat, "Texnik nosozlik chiqdi, Axrorga xabar berdim.")
+                egaga(f"⚠️ {x(h.get('nom'))}: video chiqmadi ({x(type(xato).__name__)}).", chat, tugma([("🔁 Qayta yuborish", f"pul:{chat}:{h.get('id')}")]) if h["q"] == "kutish" else None)
+            except Exception: log.exception("xabar ketmadi")
+        finally: db.srem("ishlar", chat)
+
+qulf = threading.Lock()
+class Kirish(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def javob(self, kod): self.send_response(kod); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+    def do_GET(self): self.javob(200)
+    def do_POST(self):
+        if not TOKEN or self.path != "/tg" or self.headers.get("X-Telegram-Bot-Api-Secret-Token") != SIR: return self.javob(403)
+        u = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1_000_000)))
+        try:
+            if db.set(f"u:{u['update_id']}", 1, nx=True, ex=KUN):  # Telegram qayta yuborsa, ikki marta bajarilmaydi
+                with qulf: xabar(u["message"]) if "message" in u else bosildi(u["callback_query"]) if "callback_query" in u else None
+        except Exception: log.exception("xabar ishlanmadi")
+        self.javob(200)
+
+def main():
+    for chat in db.smembers("ishlar"): navbat.put(int(chat))  # qayta ishga tushganda yarim qolgan ishlar
+    threading.Thread(target=ishchi, daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
+    manzil = os.environ.get("RENDER_EXTERNAL_URL")
+    if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")
+    elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); log.info("Bot ulandi")
+    server.serve_forever()
+if __name__ == "__main__": main()
