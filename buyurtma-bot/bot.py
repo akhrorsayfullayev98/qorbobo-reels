@@ -9,7 +9,7 @@ Sozlamalar (muhit o'zgaruvchilari):
   REDIS_URL   buyurtmalar saqlanadigan joy
 Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
 """
-import hashlib, html, json, logging, os, queue, re, tempfile, threading, urllib.error, urllib.request, uuid
+import hashlib, html, json, logging, os, queue, re, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
@@ -36,11 +36,32 @@ def tg(usul, fayl=None, **p):
         tana += f'--{ch}\r\nContent-Disposition: form-data; name="{nom}"; filename="{Path(yol).name}"\r\nContent-Type: video/mp4\r\n\r\n'.encode()
         tana += Path(yol).read_bytes() + f"\r\n--{ch}--\r\n".encode(); tur = f"multipart/form-data; boundary={ch}"
     else: tana = json.dumps(p).encode(); tur = "application/json"
-    sor = urllib.request.Request(f"{API}/bot{TOKEN}/{usul}", data=tana, headers={"Content-Type": tur})
-    try:
-        with urllib.request.urlopen(sor, timeout=300) as j: return json.load(j)["result"]
-    except urllib.error.HTTPError as x:
-        raise RuntimeError(f"{usul}: HTTP {x.code} {x.read()[:200].decode(errors='replace')}") from None
+    # Aloqa uzilsa qayta urinadi. Suhbatda ~15 soniya, video yuboruvchi oqimda ~8 daqiqa.
+    sabrli = threading.current_thread().name == "ishchi"
+    kutish = (2, 5, 10, 20, 40, 60, 90, 120, 120) if sabrli else (1, 2, 4, 8)
+    for urinish, tanaffus in enumerate(kutish + (None,), 1):
+        sor = urllib.request.Request(f"{API}/bot{TOKEN}/{usul}", data=tana, headers={"Content-Type": tur})
+        try:
+            with urllib.request.urlopen(sor, timeout=300 if fayl else 30) as j: return json.load(j)["result"]
+        except urllib.error.HTTPError as x:
+            matn = x.read()[:300].decode(errors="replace")
+            if tanaffus is None or not (x.code == 429 or x.code >= 500): raise RuntimeError(f"{usul}: HTTP {x.code} {matn}") from None
+            sabab = f"HTTP {x.code}"
+        except urllib.error.URLError as x:  # so'rov yetib bormagan, takrorlash xavfsiz
+            if tanaffus is None: raise RuntimeError(f"{usul}: aloqa yo'q ({type(x.reason).__name__})") from None
+            sabab = type(x.reason).__name__
+        except OSError as x:  # javob kelmadi: faqat ishchi takrorlaydi, video yo'qolgandan ko'ra ikki marta borgani yaxshi
+            if tanaffus is None or not sabrli: raise RuntimeError(f"{usul}: javob kelmadi ({type(x).__name__})") from None
+            sabab = type(x).__name__
+        log.info("%s: %s, %s-urinishdan keyin %s s kutiladi", usul, sabab, urinish, tanaffus); time.sleep(tanaffus)
+
+def yukla(yol):
+    for tanaffus in (2, 5, 10, 20, 40, None):
+        try:
+            with urllib.request.urlopen(f"{API}/file/bot{TOKEN}/{yol}", timeout=60) as r: return r.read(12_000_000)
+        except OSError as x:
+            if tanaffus is None: raise RuntimeError(f"logotip yuklanmadi ({type(x).__name__})") from None
+            time.sleep(tanaffus)
 
 def tugma(*qatorlar): return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in q] for q in qatorlar]}
 def yoz(chat, matn, tg_=None): return tg("sendMessage", chat_id=chat, text=matn, parse_mode="HTML", **({"reply_markup": tg_} if tg_ else {}))
@@ -144,9 +165,9 @@ def ishchi():
                 logo = None
                 if h.get("logo"):
                     yol = tg("getFile", file_id=h["logo"])["file_path"]; logo = Path(p) / "logo"
-                    with urllib.request.urlopen(f"{API}/file/bot{TOKEN}/{yol}", timeout=60) as r: logo.write_bytes(r.read(12_000_000))
+                    logo.write_bytes(yukla(yol))
                 nam = h["tur"] == "namuna"; chiq = Path(p) / ("namuna.mp4" if nam else "tabrik-videosi.mp4")
-                video.yasa(h["nom"], h["matn"], logo, chiq, p, nam)
+                bosh = time.time(); video.yasa(h["nom"], h["matn"], logo, chiq, p, nam); log.info("video yasaldi (%s): %.0f s", h["tur"], time.time() - bosh)
                 if nam:
                     h["q"] = "korib"; saqla(chat, h)  # tugma videodan keyin darhol bosilishi mumkin
                     tg("sendVideo", fayl=("video", chiq), chat_id=chat, caption="Namuna tayyor! Yakuniy videoda NAMUNA yozuvi bo‘lmaydi, sifati ham yuqori.",
@@ -182,7 +203,7 @@ class Kirish(BaseHTTPRequestHandler):
 
 def main():
     for chat in db.smembers("ishlar"): navbat.put(int(chat))  # qayta ishga tushganda yarim qolgan ishlar
-    threading.Thread(target=ishchi, daemon=True).start()
+    threading.Thread(target=ishchi, name="ishchi", daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
     manzil = os.environ.get("RENDER_EXTERNAL_URL")
     if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")

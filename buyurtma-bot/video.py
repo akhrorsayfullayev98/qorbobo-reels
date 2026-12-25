@@ -61,14 +61,17 @@ def qatlamlar(nom, matn, logo, papka):
 def yasa(nom, matn, logo, chiqish, papka, namuna):
     """namuna=True: kichik, ustida NAMUNA yozuvi bor ko'rish nusxasi."""
     papka = Path(papka); q1, q2, q3 = qatlamlar(nom, matn, logo, papka)
+    k = 2 if namuna else 1  # namuna yarim o'lchamli asosda yasaladi, bir necha barobar tez
+    if namuna:
+        for q in (q1, q2, q3):
+            with Image.open(q) as r: r.resize((r.width // 2, r.height // 2), Image.LANCZOS).save(q)
     fil = ("[1]format=rgba,fade=in:st=0.6:d=0.8:alpha=1[a];[2]format=rgba,fade=in:st=39:d=1:alpha=1[b];"
-           "[0][a]overlay=0:219:shortest=1[c];[c][b]overlay=0:421:shortest=1[d]")
-    kir = [BU / "asos.mp4"]
-    b = ["ffmpeg", "-v", "error", "-y", "-threads", "2", "-i", str(kir[0])]
+           f"[0][a]overlay=0:{219 // k}:shortest=1[c];[c][b]overlay=0:{421 // k}:shortest=1[d]")
+    b = ["ffmpeg", "-v", "error", "-y", "-threads", "2", "-i", str(BU / ("asos540.mp4" if namuna else "asos.mp4"))]
     for q in (q1, q2): b += ["-loop", "1", "-framerate", "30", "-i", str(q)]
     if namuna:
-        b += ["-i", str(q3)]; fil += ";[d][3]overlay=0:900,scale=540:-2,format=yuv420p[v]"
-        kod = ["-crf", "28"]
+        b += ["-i", str(q3)]; fil += ";[d][3]overlay=0:450,format=yuv420p[v]"
+        kod = ["-crf", "26"]
     else:
         fil += ";[d]format=yuv420p[v]"; kod = ["-crf", "23", "-maxrate", "6M", "-bufsize", "8M"]
     b += ["-filter_complex", fil, "-map", "[v]", "-map", "0:a", "-c:v", "libx264", "-preset", "veryfast", "-threads", "2", *kod,

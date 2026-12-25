@@ -15,7 +15,11 @@ class H(BaseHTTPRequestHandler):
         else: p=json.loads(b)
         if m!="answerCallbackQuery": out.append((m,p,n[0]))
         s.o({"ok":True,"result":{"file_path":"x.png"} if m=="getFile" else {"message_id":n[0],"video":{"file_id":"V"}}})
-api=ThreadingHTTPServer(("127.0.0.1",8901),H); threading.Thread(target=api.serve_forever,daemon=True).start()
+class SV(ThreadingHTTPServer): allow_reuse_address=True
+def yoq():
+    global api; api=SV(("127.0.0.1",8901),H); threading.Thread(target=api.serve_forever,daemon=True).start()
+def uz(): api.shutdown(); api.server_close()
+yoq()
 rd=subprocess.Popen(["redis-server","--port","8902","--save","","--dir","/tmp"],stdout=subprocess.DEVNULL); time.sleep(1)
 env=dict(os.environ,BOT_TOKEN=T,EGA_ID="7",TG_API="http://127.0.0.1:8901",REDIS_URL="redis://127.0.0.1:8902",PORT="8903",PYTHONPATH="test",no_proxy="127.0.0.1",KARTA="")
 os.environ["no_proxy"]="127.0.0.1"
@@ -38,19 +42,19 @@ def kut(f,s=400):
 def rss(): return int(re.search(r"VmHWM:\s+(\d+)",open(f"/proc/{b.pid}/status").read())[1])//1024
 try:
     ok("soxta webhook rad etiladi",post({"message":{}},"x")==403)
-    msg(5,"/start"); ok("salom, bot ekanini aytadi","avtomatik" in last(5)[1]["text"])
+    uz(); threading.Timer(4,yoq).start(); msg(5,"/start"); ok("suhbatda aloqa 4 soniya uzilsa ham javob keladi",len(out)>0); ok("salom, bot ekanini aytadi","avtomatik" in last(5)[1]["text"])
     btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("logotip soʻraladi","logotip" in last(5)[1]["text"])
     msg(5,"nima bu"); ok("notoʻgʻri logotip ushlanadi","PNG" in last(5)[1]["text"])
     msg(5,document={"file_id":"L","mime_type":"image/png","file_size":999}); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
     msg(5,"Qadrli mehmonlar! Yangi yil muborak, qishda sizni kutamiz"); ok("tekshiruv, HTML xavfsiz","&lt;Mehmonxona&gt;" in last(5)[1]["text"])
-    btn(5,"yasa"); btn(5,"yasa"); time.sleep(3)
-    b.kill(); b.wait(); subprocess.run(["pkill","-f","asos.mp4"]); b=bot(); print("    (bot yarim yoʻlda oʻchirib yoqildi)")
+    btn(5,"yasa"); btn(5,"yasa"); time.sleep(1)
+    b.kill(); b.wait(); subprocess.run(["pkill","-f","asos540.mp4"]); b=bot(); print("    (bot yarim yoʻlda oʻchirib yoqildi)")
     t=kut(lambda:last(5)[0]=="sendVideo"); ok(f"namuna keldi ({t and round(t)} s), oʻchgandan keyin ham",t); nam=last(5)[1].get("fayl")
     btn(5,"maqul"); ok("egasiga toʻlov xabari",any("ma’qulladi" in p.get("text","") for m,p,_ in out if str(p.get("chat_id"))=="7"))
     mid=[i for m,p,i in out if str(p.get("chat_id"))=="7"][-1]; msg(7,"Karta: ...",reply_to_message={"message_id":mid}); ok("egasi javobi mijozga boradi",("copyMessage",5) in [(m,p.get("chat_id")) for m,p,_ in out])
     msg(5,photo=[{"file_id":"C"}]); d=[p for m,p,_ in out if "chek yubordi" in p.get("text","")][-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
     k=len(out); btn(5,d); time.sleep(1); ok("mijoz toʻlovni oʻzi tasdiqlay olmaydi",len(out)==k)
-    btn(7,d); btn(7,d); t=kut(lambda:last(5)[0]=="sendDocument"); ok(f"toʻlovdan keyin toʻliq video ({t and round(t)} s)",t); time.sleep(2)
+    btn(7,d); btn(7,d); time.sleep(3); uz(); print("    (Telegram aloqasi 60 soniyaga uzildi)"); time.sleep(60); yoq(); t=kut(lambda:last(5)[0]=="sendDocument"); ok(f"toʻlovdan keyin toʻliq video ({t and round(t)} s)",t); time.sleep(2)
     ok("video faqat bir marta yuborildi",sum(m=="sendDocument" for m,_,_ in out)==1)
     print("bot xotirasi MB",rss()); tol=last(5)[1].get("fayl") or [p for m,p,_ in out if m=="sendDocument"][-1]["fayl"]
     subprocess.run(f"ffprobe -v error -show_entries stream=codec_name,width,height,duration -of csv=p=0 {tol}; ls -la {nam} {tol}; ffmpeg -v error -y -ss 46 -i {nam} -ss 46 -i {tol} -filter_complex '[0]scale=540:960[a];[1]scale=540:960[b];[a][b]hstack' -frames:v 1 /tmp/n.jpg",shell=True)
