@@ -82,6 +82,28 @@ SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).
          f"Narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz.")
 BOSH = tugma([("🎬 Buyurtma berish", "buyurtma")], [("👀 Tayyor videoni ko‘rish", "korish")], [("💬 Axrorga yozish", "odam")])
 
+# «/» yozilganda chiqadigan ro'yxat: (buyruq, izoh, tugma amali)
+BUYRUQ = [("start", "Boshlash", None), ("buyurtma", "🎬 Video buyurtma berish", "buyurtma"), ("namuna", "👀 Tayyor videoni ko‘rish", "korish"),
+          ("narx", "💰 Narxi va shartlari", None), ("aloqa", "💬 Axrorga yozish", "odam"), ("bekor", "❌ Buyurtmani bekor qilish", None)]
+
+def buyruqlar():
+    r = [{"command": k, "description": i} for k, i, _ in BUYRUQ]
+    try:
+        tg("setMyCommands", commands=r); tg("setChatMenuButton", menu_button={"type": "commands"})
+        if EGA: tg("setMyCommands", commands=r + [{"command": "id", "description": "🔢 Telegram raqamim"}], scope={"type": "chat", "chat_id": EGA})
+    except RuntimeError as xato: log.warning("buyruqlar ro'yxati qo'yilmadi: %s", xato)
+
+def buyruq(chat, nom):
+    q = ol(chat).get("q")
+    if nom == "id": return yoz(chat, f"Telegram raqamingiz: <code>{chat}</code>")
+    if nom == "narx": return yoz(chat, f"Bitta video narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz. Video 48 soniya, tik formatda.", tugma([("🎬 Buyurtma berish", "buyurtma")]))
+    if nom == "bekor":
+        if q in ("yasalyapti", "kutish"): return yoz(chat, "Video tayyorlanyapti yoki to‘lov tekshirilyapti, hozir bekor qilib bo‘lmaydi. Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        saqla(chat, {"q": "bosh"}); return yoz(chat, "Bekor qilindi. Yangi buyurtma uchun tugmani bosing.", BOSH)
+    amal = next((a for k, _, a in BUYRUQ if k == nom), None)
+    if amal: return bosildi({"from": {"id": chat}, "data": amal})
+    yoz(chat, "Bunday buyruq yo‘q. Mavjudlari:\n\n" + "\n".join(f"/{k} – {i}" for k, i, _ in BUYRUQ))
+
 def namuna_yubor(chat):
     fid = db.get("namuna")
     if fid: tg("sendVideo", chat_id=chat, video=fid)
@@ -101,7 +123,7 @@ def tolov(chat, h):
 def xabar(m):
     chat = m["chat"]["id"]; matn = (m.get("text") or "").strip(); 
     if m["chat"]["type"] != "private": return
-    if matn == "/id": return yoz(chat, f"Telegram raqamingiz: <code>{chat}</code>")
+    if matn.startswith("/") and not matn.startswith("/start"): return buyruq(chat, matn[1:].split("@")[0].split()[0].lower() if matn[1:].strip() else "")
     if chat == EGA and m.get("reply_to_message"):
         kim = db.get(f"j:{m['reply_to_message']['message_id']}")
         if kim: tg("copyMessage", chat_id=int(kim), from_chat_id=chat, message_id=m["message_id"]); return yoz(chat, "✓ Mijozga yuborildi")
@@ -148,8 +170,9 @@ def matn_sora(chat): yoz(chat, "<b>Tabrik matnini</b> yozing, 90 harfgacha. Masa
 
 def bosildi(c):
     d = c.get("data", ""); kim = c["from"]["id"]
-    try: tg("answerCallbackQuery", callback_query_id=c["id"])
-    except RuntimeError: pass
+    if c.get("id"):  # buyruq orqali chaqirilganda tugma bo'lmaydi
+        try: tg("answerCallbackQuery", callback_query_id=c["id"])
+        except RuntimeError: pass
     if d.startswith(("pul:", "yoq:")):
         if kim != EGA: return
         amal, chat, bid = d.split(":"); chat = int(chat); h = ol(chat)
@@ -230,6 +253,6 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
     manzil = os.environ.get("RENDER_EXTERNAL_URL")
     if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")
-    elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); log.info("Bot ulandi")
+    elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); buyruqlar(); log.info("Bot ulandi")
     server.serve_forever()
 if __name__ == "__main__": main()

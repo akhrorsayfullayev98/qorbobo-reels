@@ -21,7 +21,7 @@ def yoq():
 def uz(): api.shutdown(); api.server_close()
 yoq()
 rd=subprocess.Popen(["redis-server","--port","8902","--save","","--dir","/tmp"],stdout=subprocess.DEVNULL); time.sleep(1)
-env=dict(os.environ,BOT_TOKEN=T,EGA_ID="7",TG_API="http://127.0.0.1:8901",REDIS_URL="redis://127.0.0.1:8902",PORT="8903",PYTHONPATH="test",no_proxy="127.0.0.1",KARTA="")
+env=dict(os.environ,BOT_TOKEN=T,EGA_ID="7",TG_API="http://127.0.0.1:8901",REDIS_URL="redis://127.0.0.1:8902",PORT="8903",RENDER_EXTERNAL_URL="http://x",PYTHONPATH="test",no_proxy="127.0.0.1",KARTA="")
 os.environ["no_proxy"]="127.0.0.1"
 bot=lambda: subprocess.Popen(["/usr/bin/env","python3","bot.py"],env=env)
 b=bot(); time.sleep(2); S=hashlib.sha256(("webhook"+T).encode()).hexdigest()[:40]; u=[0]
@@ -47,6 +47,11 @@ try:
     msg(5,"nima bu"); ok("notoʻgʻri javob ushlanadi","PNG" in last(5)[1]["text"])
     btn(5,"yana:3"); ok("boshqa variantlar boshqacha",open(last(5)[1]["fayl"],"rb").read()!=r1); btn(5,"belgi:5"); ok("tanlovdan keyin matn soʻraladi","Tabrik matnini" in last(5)[1]["text"])
     btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",last(5)[0]=="sendPhoto")
+    ro=[p for m,p,_ in out if m=="setMyCommands"]; ok("buyruqlar roʻyxati Telegramga berildi",len(ro)>=2 and len(ro[0]["commands"])==6 and ro[1]["scope"]["chat_id"]==7)
+    ok("roʻyxat qoidaga mos",all(re.fullmatch(r"[a-z0-9_]{1,32}",k["command"]) and 1<=len(k["description"])<=256 for k in ro[1]["commands"]))
+    msg(6,"/buyurtma"); ok("/buyurtma","kompaniya nomini" in last(6)[1]["text"]); msg(6,"/narx"); ok("/narx nom sifatida olinmaydi","150 000" in last(6)[1]["text"])
+    msg(6,"/namuna"); ok("/namuna",last(6)[0]=="sendVideo"); msg(6,"/aloqa"); ok("/aloqa","Axrorga yetkazaman" in last(6)[1]["text"]); msg(6,"/xato"); msg(6,"/"); ok("nomaʼlum buyruqda roʻyxat","/bekor" in last(6)[1]["text"])
+    msg(6,"/id"); ok("/id","6" in last(6)[1]["text"]); msg(6,"/bekor"); ok("/bekor","Bekor qilindi" in last(6)[1]["text"])
     msg(6,"/start"); btn(6,"buyurtma"); msg(6,"Zanon"); msg(6,photo=[{"file_id":"C","file_size":9}]); ok("oʻz logotipi ham qabul qilinadi","Tabrik matnini" in last(6)[1]["text"])
     btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>")
     btn(5,"belgi:2"); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
