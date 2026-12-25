@@ -156,7 +156,7 @@ def soha_sora(chat, h):
     yoz(chat, "Nomingizga mos logotip chizib beraman. Faoliyatingiz qaysi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*[t[i:i + 2] for i in range(0, len(t), 2)]))
 
 def logo3d(amal, nom, soha, n, yol):
-    subprocess.run([sys.executable, str(BU / "logo3d.py"), amal, nom, soha or "boshqa", str(n), str(yol)], check=True, timeout=600)
+    subprocess.run(["nice", "-n", "15", sys.executable, str(BU / "logo3d.py"), amal, nom, soha or "boshqa", str(n), str(yol)], check=True, timeout=600)
 
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
@@ -217,6 +217,19 @@ def bosildi(c):
         h.update(q="yasalyapti", tur="namuna", tuz=h.get("tuz", 0) + 1); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
         return yoz(chat, "Namunani tayyorlayapman, bir necha daqiqa kuting ⏳")
     if d == "maqul" and q == "korib": return tolov(chat, h)
+    qadam(chat, h)  # eski xabardagi tugma: jim turmaydi, hozirgi qadamni ko'rsatadi
+
+def qadam(chat, h):
+    """Bosilgan tugma hozirgi qadamga to'g'ri kelmasa, mijozni turgan joyidan davom ettiradi."""
+    q = h.get("q"); yoz(chat, "Bu tugma eski xabardan. Hozirgi qadamdan davom etamiz 👇")
+    if q == "nom": return yoz(chat, "Videoda chiqadigan <b>kompaniya nomini</b> yozing.")
+    if q == "soha": return soha_sora(chat, h)
+    if q == "logo": return logo_taklif(chat, h, h.get("bosh", 0))
+    if q == "matn": return matn_sora(chat)
+    if q == "tasdiq": return tasdiq(chat, h)
+    if q == "korib": return yoz(chat, f"<b>{x(h['nom'])}</b> uchun namuna tayyor. Yoqdimi?", tugma([("✅ Yoqdi, to‘layman", "maqul")], [("✏️ O‘zgartirish", "buyurtma")]))
+    if q == "chek": return yoz(chat, f"To‘lov: <b>{PUL}</b>." + (f"\n\n{x(KARTA)}" if KARTA else "") + "\n\nTo‘lagach, chek rasmini shu yerga yuboring.", tugma([("💬 Axrorga yozish", "odam")]))
+    saqla(chat, {"q": "bosh"}); yoz(chat, "Yangi buyurtma boshlaysizmi?", BOSH)
 
 def ishchi():
     while True:
@@ -271,6 +284,9 @@ def main():
     threading.Thread(target=ishchi, name="ishchi", daemon=True).start(); threading.Thread(target=rassom, name="rassom", daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
     manzil = os.environ.get("RENDER_EXTERNAL_URL")
+    if TOKEN:
+        try: w = tg("getWebhookInfo"); log.info("Telegram navbati: %s, oxirgi xato: %s", w.get("pending_update_count"), w.get("last_error_message", "yo'q"))
+        except RuntimeError as xato: log.warning("%s", xato)
     if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")
     elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); buyruqlar(); log.info("Bot ulandi")
     server.serve_forever()

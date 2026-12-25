@@ -71,7 +71,7 @@ def yasa(nom, matn, logo, chiqish, papka, namuna, uch=False):
             with Image.open(q) as r: r.resize((r.width // 2, r.height // 2), Image.LANCZOS).save(q)
     fil = ("[1]format=rgba,fade=in:st=0.6:d=0.8:alpha=1[a];[2]format=rgba,fade=in:st=39:d=1:alpha=1[b];"
            f"[0][a]overlay=0:{219 // k}:shortest=1[c];[c][b]overlay=0:{421 // k}:shortest=1[d]")
-    b = ["ffmpeg", "-v", "error", "-y", "-filter_complex_threads", "1", "-threads", "1", "-i", str(BU / ("asos540.mp4" if namuna else "asos.mp4"))]
+    b = ["nice", "-n", "15", "ffmpeg", "-v", "error", "-y", "-filter_complex_threads", "1", "-threads", "1", "-i", str(BU / ("asos540.mp4" if namuna else "asos.mp4"))]
     for q in (q1, q2): b += ["-loop", "1", "-framerate", "30", "-i", str(q)]
     if namuna:
         b += ["-i", str(q3)]; fil += ";[d][3]overlay=0:450,format=yuv420p[v]"

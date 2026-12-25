@@ -53,6 +53,9 @@ try:
     msg(6,"/buyurtma"); ok("/buyurtma","kompaniya nomini" in last(6)[1]["text"]); msg(6,"/narx"); ok("/narx nom sifatida olinmaydi","150 000" in last(6)[1]["text"])
     msg(6,"/namuna"); ok("/namuna",last(6)[0]=="sendVideo"); msg(6,"/aloqa"); ok("/aloqa","Axrorga yetkazaman" in last(6)[1]["text"]); msg(6,"/xato"); msg(6,"/"); ok("nomaʼlum buyruqda roʻyxat","/bekor" in last(6)[1]["text"])
     msg(6,"/id"); ok("/id","6" in last(6)[1]["text"]); msg(6,"/bekor"); ok("/bekor","Bekor qilindi" in last(6)[1]["text"])
+    msg(6,"/start"); k=[]
+    for d in ("belgi:1","yasa","maqul","yana:3","logosiz","tayyormatn","soha:kafe","sohalar"): n0=len(out); btn(6,d); k.append(len(out)>n0)
+    ok("eski tugmalar jim qolmaydi",all(k)); btn(6,"buyurtma"); btn(6,"yasa"); ok("eski tugma hozirgi qadamni eslatadi","kompaniya nomini" in last(6)[1]["text"])
     msg(6,"/start"); btn(6,"buyurtma"); msg(6,"Zanon"); msg(6,photo=[{"file_id":"C","file_size":9}]); ok("oʻz logotipi ham qabul qilinadi","Tabrik matnini" in last(6)[1]["text"])
     btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); rasm(5)
     btn(5,"belgi:2"); msg(5,"x"*120); ok("uzun matn rad etiladi","qisqaroq" in last(5)[1]["text"])
