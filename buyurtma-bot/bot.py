@@ -110,9 +110,13 @@ def buyruq(chat, nom):
     yoz(chat, "Bunday buyruq yo‘q. Mavjudlari:\n\n" + "\n".join(f"/{k} – {i}" for k, i, _ in BUYRUQ))
 
 def namuna_yubor(chat):
-    fid = db.get("namuna:qorbobo")  # egasi «/namuna» izohi bilan yuborgan video
-    if fid: tg("sendVideo", chat_id=chat, video=fid)
+    n = db.get("namuna:qorbobo")  # video file_id yoki «xabar:RAQAM» (egasining bot bilan chatidagi video)
+    if n and n.startswith("xabar:"): tg("copyMessage", chat_id=chat, from_chat_id=EGA, message_id=int(n[6:]), caption="")
+    elif n: tg("sendVideo", chat_id=chat, video=n)
     else: yoz(chat, "Yangi namuna videosi tez orada shu yerda bo‘ladi. Buyurtma bersangiz, avval o‘zingizning videongizni bepul namuna qilib ko‘rasiz.", tugma([("🎬 Buyurtma berish", "buyurtma")]))
+def namuna_qoy(xabar_id, v=None):
+    db.set("namuna:qorbobo", v["file_id"] if v else f"xabar:{xabar_id}")
+    yoz(EGA, "✓ Endi «Tayyor videoni ko‘rish» tugmasi shu videoni ko‘rsatadi. Tekshirib ko‘ring:", tugma([("👀 Tayyor videoni ko‘rish", "korish")]))
 
 def tasdiq(chat, h):
     h["q"] = "tasdiq"; saqla(chat, h)
@@ -146,9 +150,11 @@ def xabar(m):
     if m["chat"]["type"] != "private": return
     if matn.startswith("/") and not matn.startswith("/start"): return buyruq(chat, matn[1:].split("@")[0].split()[0].lower() if matn[1:].strip() else "")
     v = videosi(m)
-    if chat == EGA and v and (m.get("caption") or "").strip().lower() == "/namuna":
-        if not m.get("video"): return yoz(chat, "Namunani fayl emas, oddiy video qilib yuboring.")
-        db.set("namuna:qorbobo", v["file_id"]); return yoz(chat, "✓ Endi «Tayyor videoni ko‘rish» tugmasi shu videoni ko‘rsatadi.")
+    izoh = (m.get("caption") or "").strip().lower(); javobga = (m.get("reply_to_message") or {}).get("message_id")
+    if chat == EGA and v and ("namuna" in izoh or not (javobga and db.get(f"j:{javobga}"))):  # egasi buyurtmaga javob qilmay video yubordi
+        if "namuna" in izoh: return namuna_qoy(m["message_id"], v if m.get("video") else None)
+        return tg("sendMessage", chat_id=chat, text="Video keldi. Uni «Tayyor videoni ko‘rish» tugmasiga namuna qilib qo‘yaymi?\n\nMijoz buyurtmasi uchun bo‘lsa, videoni o‘sha buyurtma xabariga javob qilib yuboring.",
+                  reply_to_message_id=m["message_id"], reply_markup=tugma([("✅ Namuna qilib qo‘y", f"namuna:{m['message_id']}")]))
     if chat == EGA and m.get("reply_to_message"):
         kim = db.get(f"j:{m['reply_to_message']['message_id']}")
         if kim and v and egasi_videosi(m, v, int(kim)): return
@@ -243,6 +249,7 @@ def bosildi(c):
     if c.get("id"):  # buyruq orqali chaqirilganda tugma bo'lmaydi
         try: tg("answerCallbackQuery", callback_query_id=c["id"])
         except RuntimeError: pass
+    if d.startswith("namuna:"): return namuna_qoy(int(d[7:])) if kim == EGA and d[7:].isdigit() else None
     if d.startswith(("pul:", "yoq:")):
         if kim != EGA: return
         amal, chat, bid = d.split(":"); chat = int(chat); h = ol(chat)
@@ -349,6 +356,8 @@ class Kirish(BaseHTTPRequestHandler):
         u = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1_000_000)))
         try:
             if db.set(f"u:{u['update_id']}", 1, nx=True, ex=KUN):  # Telegram qayta yuborsa, ikki marta bajarilmaydi
+                m = u.get("message") or {}; kim = (m.get("chat") or (u.get("callback_query") or {}).get("from") or {}).get("id")
+                log.info("keldi: %s, %s", next((k for k in ("video", "document", "photo", "text") if k in m), "tugma" if "callback_query" in u else "boshqa"), "egasi" if kim == EGA else "mijoz")
                 with qulf: xabar(u["message"]) if "message" in u else bosildi(u["callback_query"]) if "callback_query" in u else None
         except Exception: log.exception("xabar ishlanmadi")
         self.javob(200)

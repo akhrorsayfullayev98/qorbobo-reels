@@ -7,7 +7,7 @@ Egasi uchun tartib:
 2. Videoni o'sha buyurtma xabariga **javob qilib**, fayl ko'rinishida yuboring (20 MB gacha). Mijozga NAMUNA yozuvli kichik nusxasi boradi.
 3. Mijoz to'lab, chek yuborgach «Pul tushdi» tugmasini bosing. Asl video mijozga o'zi boradi.
 
-«Tayyor videoni ko'rish» tugmasidagi video: botga videoni `/namuna` izohi bilan yuboring.
+«Tayyor videoni ko'rish» tugmasidagi video: videoni botga yuboring va chiqqan «Namuna qilib qo'y» tugmasini bosing.
 
 Render'da Environment bo'limiga kiritiladi (hech qachon faylga yozmang):
 - `BOT_TOKEN`: BotFather bergan token
