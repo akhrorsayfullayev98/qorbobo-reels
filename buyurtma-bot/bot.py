@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tabrik videosi buyurtma boti: suhbat, namuna, to'lov tasdig'i, tayyor videoni yuborish.
+"""Tabrik videosi buyurtma boti: buyurtmani oladi va egasiga to'liq yuboradi. Egasi Qorboboli videoni
+buyurtma xabariga javob qilib yuborsa, mijozga NAMUNA yozuvli nusxasi, to'lov tasdiqlangach asl nusxasi boradi.
 
 Sozlamalar (muhit o'zgaruvchilari):
   BOT_TOKEN   BotFather bergan token (maxfiy)
@@ -9,7 +10,7 @@ Sozlamalar (muhit o'zgaruvchilari):
   REDIS_URL   buyurtmalar saqlanadigan joy
 Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
 """
-import hashlib, html, json, logging, os, queue, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+import hashlib, html, io, json, logging, os, queue, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
@@ -24,6 +25,8 @@ SIR = hashlib.sha256(("webhook" + TOKEN).encode()).hexdigest()[:40]
 db = redis.from_url(os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"), decode_responses=True)
 navbat, rasmlar = queue.Queue(), queue.Queue(); KUN = 86400
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s"); log = logging.getLogger("bot")
+MATN_KOP = 300
+JARAYON = ("egada", "yasalyapti", "kutish")  # buyurtma egasida yoki to'lov tekshirilyapti
 PUL = f"{NARX:,}".replace(",", " ") + " so‘m"
 Image.MAX_IMAGE_PIXELS = 40_000_000
 
@@ -59,9 +62,9 @@ def tg(usul, fayl=None, **p):
 def yukla(yol):
     for tanaffus in (2, 5, 10, 20, 40, None):
         try:
-            with urllib.request.urlopen(f"{API}/file/bot{TOKEN}/{yol}", timeout=60) as r: return r.read(12_000_000)
+            with urllib.request.urlopen(f"{API}/file/bot{TOKEN}/{yol}", timeout=60) as r: return r.read(21_000_000)
         except OSError as x:
-            if tanaffus is None: raise RuntimeError(f"logotip yuklanmadi ({type(x).__name__})") from None
+            if tanaffus is None: raise RuntimeError(f"fayl yuklanmadi ({type(x).__name__})") from None
             time.sleep(tanaffus)
 
 def tugma(*qatorlar): return {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in q] for q in qatorlar]}
@@ -77,8 +80,8 @@ def egaga(matn, chat, tg_=None, nusxa=None):
         db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
 
 SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).\n\n"
-         "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlayman: qishga aylanadigan manzara, Qorbobo, "
-         f"logotip va tabrigingiz bilan, 48 soniya. Logotipingiz bo‘lmasa, nomingizga mos 3D logotipni o‘zim chizib beraman. Video sun’iy intellekt yordamida yaratilgan.\n\n"
+         "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlaymiz: <b>Qorbobo</b> mijozlaringizni kompaniyangiz nomidan, siz yozgan so‘z bilan o‘zbekcha tabriklaydi. "
+         "Logotipingiz bo‘lmasa, nomingizga mos 3D logotipni o‘zim chizib beraman. Video sun’iy intellekt yordamida yaratiladi.\n\n"
          f"Narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz.")
 BOSH = tugma([("🎬 Buyurtma berish", "buyurtma")], [("👀 Tayyor videoni ko‘rish", "korish")], [("💬 Axrorga yozish", "odam")])
 
@@ -94,25 +97,26 @@ def buyruqlar():
     except RuntimeError as xato: log.warning("buyruqlar ro'yxati qo'yilmadi: %s", xato)
 
 def buyruq(chat, nom):
-    q = ol(chat).get("q")
+    h = ol(chat); q = h.get("q")
     if nom == "id": return yoz(chat, f"Telegram raqamingiz: <code>{chat}</code>")
-    if nom == "narx": return yoz(chat, f"Bitta video narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz. Video 48 soniya, tik formatda.", tugma([("🎬 Buyurtma berish", "buyurtma")]))
+    if nom == "narx": return yoz(chat, f"Bitta video narxi <b>{PUL}</b>. Avval bepul namunani ko‘rasiz, yoqsa keyin to‘laysiz. Video tik formatda, Instagram va YouTube Shorts uchun.", tugma([("🎬 Buyurtma berish", "buyurtma")]))
     if nom == "bekor":
-        if q in ("yasalyapti", "kutish"): return yoz(chat, "Video tayyorlanyapti yoki to‘lov tekshirilyapti, hozir bekor qilib bo‘lmaydi. Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        if q in ("yasalyapti", "kutish") or h.get("tolangan"): return yoz(chat, "Video tayyorlanyapti yoki to‘lov tekshirilyapti, hozir bekor qilib bo‘lmaydi. Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        if q in ("egada", "tuzat", "korib", "chek"): egaga(f"❌ <b>{x(h.get('nom'))}</b> buyurtmani bekor qildi, video kerak emas.", chat)
         saqla(chat, {"q": "bosh"}); return yoz(chat, "Bekor qilindi. Yangi buyurtma uchun tugmani bosing.", BOSH)
     amal = next((a for k, _, a in BUYRUQ if k == nom), None)
     if amal: return bosildi({"from": {"id": chat}, "data": amal})
     yoz(chat, "Bunday buyruq yo‘q. Mavjudlari:\n\n" + "\n".join(f"/{k} – {i}" for k, i, _ in BUYRUQ))
 
 def namuna_yubor(chat):
-    fid = db.get("namuna")
+    fid = db.get("namuna:qorbobo")  # egasi «/namuna» izohi bilan yuborgan video
     if fid: tg("sendVideo", chat_id=chat, video=fid)
-    else: db.set("namuna", tg("sendVideo", fayl=("video", BU / "namuna.mp4"), chat_id=chat, supports_streaming=True, width=1080, height=1920)["video"]["file_id"])
+    else: yoz(chat, "Yangi namuna videosi tez orada shu yerda bo‘ladi. Buyurtma bersangiz, avval o‘zingizning videongizni bepul namuna qilib ko‘rasiz.", tugma([("🎬 Buyurtma berish", "buyurtma")]))
 
 def tasdiq(chat, h):
     h["q"] = "tasdiq"; saqla(chat, h)
     yoz(chat, f"Tekshirib chiqing:\n\n<b>Nomi:</b> {x(h['nom'])}\n<b>Logotip:</b> {'o‘zingizniki' if h.get('logo') else f"bot chizgani, {h['belgi'] % 3 + 1}-variant" if h.get('belgi') is not None else 'yo‘q'}\n<b>Tabrik:</b>\n{x(h['matn'])}",
-        tugma([("✅ To‘g‘ri, namuna tayyorlang", "yasa")], [("✏️ Boshidan kiritish", "buyurtma")]))
+        tugma([("✅ To‘g‘ri, buyurtma beraman", "yasa")], [("✏️ Boshidan kiritish", "buyurtma")]))
 
 def tolov(chat, h):
     h["q"] = "chek"; saqla(chat, h)
@@ -120,16 +124,37 @@ def tolov(chat, h):
         "To‘lov ma’lumotini Axror hozir shu yerga yozadi. To‘lagach, chek rasmini yuboring."))
     egaga(f"💰 <b>{x(h['nom'])}</b> namunani ma’qulladi, {PUL} to‘lashga tayyor." + ("" if KARTA else "\nShu xabarga javob qilib to‘lov ma’lumotini yozing."), chat)
 
+def videosi(m):
+    """Xabardagi video: Telegram videosi yoki fayl qilib yuborilgani."""
+    d = m.get("document") or {}
+    return m.get("video") or (d if d.get("mime_type", "").startswith("video/") else None)
+
+def egasi_videosi(m, v, chat):
+    """Egasi buyurtma xabariga video bilan javob berdi. To'lanmagan bo'lsa, mijozga asl nusxa bormaydi."""
+    h = ol(chat); q = h.get("q")
+    if q in (None, "bosh"): return False  # buyurtma yo'q: oddiy xabar sifatida o'tadi
+    if q not in ("egada", "tuzat", "korib", "chek", "kutish"): yoz(EGA, "Yuborilmadi: mijoz yangi buyurtma boshlagan yoki oldingi video hali tayyorlanyapti."); return True
+    if v.get("file_size", 0) > 20_000_000: yoz(EGA, "Yuborilmadi: video 20 MB dan katta. Kichikroq nusxasini shu buyurtmaga javob qilib yuboring."); return True
+    h.update(video=v["file_id"], vxabar=m["message_id"])
+    if q in ("chek", "kutish"): saqla(chat, h); yoz(EGA, "✓ Video yangilandi. To‘lov tasdiqlangach mijozga boradi."); return True
+    h.update(q="yasalyapti", tur="toliq" if h.get("tolangan") else "namuna"); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
+    yoz(EGA, "✓ To‘lov qilingan, video mijozga yuborilyapti." if h.get("tolangan") else "✓ Qabul qildim. Mijozga NAMUNA yozuvli nusxasi boradi, asl nusxasi to‘lovdan keyin."); return True
+
 def xabar(m):
     chat = m["chat"]["id"]; matn = (m.get("text") or "").strip(); 
     if m["chat"]["type"] != "private": return
     if matn.startswith("/") and not matn.startswith("/start"): return buyruq(chat, matn[1:].split("@")[0].split()[0].lower() if matn[1:].strip() else "")
+    v = videosi(m)
+    if chat == EGA and v and (m.get("caption") or "").strip().lower() == "/namuna":
+        if not m.get("video"): return yoz(chat, "Namunani fayl emas, oddiy video qilib yuboring.")
+        db.set("namuna:qorbobo", v["file_id"]); return yoz(chat, "✓ Endi «Tayyor videoni ko‘rish» tugmasi shu videoni ko‘rsatadi.")
     if chat == EGA and m.get("reply_to_message"):
         kim = db.get(f"j:{m['reply_to_message']['message_id']}")
+        if kim and v and egasi_videosi(m, v, int(kim)): return
         if kim: tg("copyMessage", chat_id=int(kim), from_chat_id=chat, message_id=m["message_id"]); return yoz(chat, "✓ Mijozga yuborildi")
     h = ol(chat); q = h.get("q")
     if matn.startswith("/start") or not q:
-        if q in ("yasalyapti", "chek", "kutish"): return yoz(chat, "Buyurtmangiz jarayonda. Savolingiz bo‘lsa, yozing.", tugma([("💬 Axrorga yozish", "odam")]))
+        if q in JARAYON + ("chek", "korib", "tuzat"): return yoz(chat, "Buyurtmangiz jarayonda. Savolingiz bo‘lsa, yozing.", tugma([("💬 Axrorga yozish", "odam")]))
         saqla(chat, {"q": "bosh"}); return yoz(chat, SALOM, BOSH)
     if q == "nom":
         if not 2 <= len(matn) <= 40 or "\n" in matn: return yoz(chat, "Nomni bitta qatorda, 40 harfgacha yozing.")
@@ -141,8 +166,12 @@ def xabar(m):
         if not f or f.get("file_size", 0) > 10_000_000: return yoz(chat, "Yuqoridagi variantlardan birini tanlang yoki o‘z logotipingizni PNG/JPG qilib yuboring (10 MB gacha).", tugma([("👀 Variantlarni qayta ko‘rsatish", "yana:0")]))
         h.update(logo=f["file_id"], belgi=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if q == "matn":
-        if not 3 <= len(matn) <= 90 or len(video.ol(matn, 26)) > 4: return yoz(chat, "Tabrikni qisqaroq yozing: 90 harfgacha, ko‘pi bilan 4 qator.")
+        if not 3 <= len(matn) <= MATN_KOP: return yoz(chat, f"Tabrikni {MATN_KOP} harfgacha yozing" + (f", hozir {len(matn)} ta." if matn else "."))
         h["matn"] = matn; return tasdiq(chat, h)
+    if q == "tuzat":
+        if not matn: return yoz(chat, "Nimani o‘zgartirish kerakligini matn qilib yozing.")
+        egaga(f"✏️ <b>{x(h['nom'])}</b> videoga o‘zgartirish so‘radi:\n\n{x(matn)}\n\nYangi videoni shu xabarga javob qilib, fayl ko‘rinishida yuboring.", chat)
+        h["q"] = "egada"; saqla(chat, h); return yoz(chat, "Axrorga yetkazdim. Yangilangan namunani shu yerga yuboraman.")
     if q == "chek" and (m.get("photo") or m.get("document")):
         h["q"] = "kutish"; saqla(chat, h)
         egaga(f"🧾 <b>{x(h['nom'])}</b> chek yubordi ({PUL}).\n<b>Bank ilovangizda pul tushganini tekshiring</b>, chek soxta bo‘lishi mumkin.", chat,
@@ -183,7 +212,8 @@ def rassom():
             except Exception: log.exception("xabar ketmadi")
         finally: db.srem("rasmlar", chat)
 
-def matn_sora(chat): yoz(chat, "<b>Tabrik matnini</b> yozing, 90 harfgacha. Masalan:\n\n<i>Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin</i>",
+NAMUNA_MATN = "Assalomu alaykum, aziz mijozlar! Kirib kelayotgan 2027-yil bilan sizni chin dildan tabriklaymiz! Yangi yil xonadoningizga tinchlik, sog‘lik va baraka olib kelsin. Yangi yilingiz muborak bo‘lsin!"
+def matn_sora(chat): yoz(chat, f"<b>Qorbobo aytadigan so‘zni</b> yozing, {MATN_KOP} harfgacha. U so‘zingizni o‘zgartirmasdan aytadi. Masalan:\n\n<i>{NAMUNA_MATN}</i>",
                          tugma([("Shu matnni ishlatish", "tayyormatn")]))
 
 def bosildi(c):
@@ -199,26 +229,27 @@ def bosildi(c):
         h.update(q="yasalyapti", tur="toliq"); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
         yoz(chat, "To‘lov tasdiqlandi ✅ Yakuniy videoni tayyorlayapman."); return yoz(EGA, "Tasdiqlandi, video tayyorlanyapti.")
     chat = kim; h = ol(chat); q = h.get("q")
-    if q in ("yasalyapti", "kutish") and d != "odam": return yoz(chat, "Buyurtmangiz jarayonda, biroz kuting.")
     if d == "korish": return namuna_yubor(chat)
+    if q in JARAYON and d != "odam": return yoz(chat, "Buyurtmangiz jarayonda. Tayyor bo‘lgach, shu yerga yozaman.")
     if d == "odam":
         if q in (None, "bosh"): saqla(chat, {"q": "bosh"})
         return yoz(chat, "Savolingizni yozing, Axrorga yetkazaman.")
-    if d == "buyurtma": saqla(chat, {"q": "nom", "id": uuid.uuid4().hex[:8], "tuz": h.get("tuz", 0)}); return yoz(chat, "Boshladik! Videoda chiqadigan <b>kompaniya nomini</b> yozing.")
+    if d == "buyurtma": saqla(chat, {"q": "nom", "id": uuid.uuid4().hex[:8]}); return yoz(chat, "Boshladik! Videoda chiqadigan <b>kompaniya nomini</b> yozing.")
     if q in ("logo", "soha"):
         if d == "sohalar": return soha_sora(chat, h)
         if d.startswith("soha:") and d[5:] in chizma.SOHA: h["soha"] = d[5:]; return logo_taklif(chat, h, 0)
         if d.startswith("yana:") and d[5:].isdigit(): h["soha"] = h.get("soha") or "boshqa"; return logo_taklif(chat, h, int(d[5:]) % 18)
         if d.startswith("belgi:") and d[6:].isdigit(): h.update(belgi=int(d[6:]) % 18, logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if d == "logosiz" and q == "logo": h.update(logo=None, belgi=None, q="matn"); saqla(chat, h); return matn_sora(chat)
-    if d == "tayyormatn" and q == "matn": h["matn"] = "Aziz mehmonlarimiz! 2027-yil sizga quvonch va omad olib kelsin"; return tasdiq(chat, h)
+    if d == "tayyormatn" and q == "matn": h["matn"] = NAMUNA_MATN; return tasdiq(chat, h)
     if d == "yasa" and q == "tasdiq":
-        if h.get("tuz", 0) >= 3: return yoz(chat, "Bepul namunalar soni tugadi. O‘zgartirish uchun Axrorga yozing.", tugma([("💬 Axrorga yozish", "odam")]))
-        h.update(q="yasalyapti", tur="namuna", tuz=h.get("tuz", 0) + 1); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
-        return yoz(chat, "Namunani tayyorlayapman, bir necha daqiqa kuting ⏳")
-    if d == "maqul" and q == "korib": return tolov(chat, h)
+        h.update(q="egada", tur="buyurtma"); saqla(chat, h); db.sadd("ishlar", chat); navbat.put(chat)
+        return yoz(chat, "Buyurtmangiz qabul qilindi ✅ Bepul namuna tayyor bo‘lgach, shu yerga yuboraman.")
+    if d == "maqul" and q == "korib": return tolov(chat, h) if h.get("video") else tasdiq(chat, h)
+    if d == "tuzat" and q == "korib": h["q"] = "tuzat"; saqla(chat, h); return yoz(chat, "Nimani o‘zgartiramiz? Bitta xabarda yozing.")
     qadam(chat, h)  # eski xabardagi tugma: jim turmaydi, hozirgi qadamni ko'rsatadi
 
+KORIB = tugma([("✅ Yoqdi, to‘layman", "maqul")], [("✏️ O‘zgartirish", "tuzat")])
 def qadam(chat, h):
     """Bosilgan tugma hozirgi qadamga to'g'ri kelmasa, mijozni turgan joyidan davom ettiradi."""
     q = h.get("q"); yoz(chat, "Bu tugma eski xabardan. Hozirgi qadamdan davom etamiz 👇")
@@ -227,40 +258,49 @@ def qadam(chat, h):
     if q == "logo": return logo_taklif(chat, h, h.get("bosh", 0))
     if q == "matn": return matn_sora(chat)
     if q == "tasdiq": return tasdiq(chat, h)
-    if q == "korib": return yoz(chat, f"<b>{x(h['nom'])}</b> uchun namuna tayyor. Yoqdimi?", tugma([("✅ Yoqdi, to‘layman", "maqul")], [("✏️ O‘zgartirish", "buyurtma")]))
+    if q == "korib": return yoz(chat, f"<b>{x(h['nom'])}</b> uchun namuna tayyor. Yoqdimi?", KORIB)
+    if q == "tuzat": return yoz(chat, "Videoda nimani o‘zgartirish kerakligini yozing.")
     if q == "chek": return yoz(chat, f"To‘lov: <b>{PUL}</b>." + (f"\n\n{x(KARTA)}" if KARTA else "") + "\n\nTo‘lagach, chek rasmini shu yerga yuboring.", tugma([("💬 Axrorga yozish", "odam")]))
     saqla(chat, {"q": "bosh"}); yoz(chat, "Yangi buyurtma boshlaysizmi?", BOSH)
+
+def buyurtma_egaga(chat, h, p):
+    """Egasiga to'liq buyurtma: nomi, Qorbobo aytadigan so'z va logotip rasmi."""
+    if not EGA: raise RuntimeError("EGA_ID kiritilmagan")
+    egaga(f"🆕 <b>Buyurtma: {x(h['nom'])}</b>" + (" (to‘langan)" if h.get("tolangan") else "") + f"\n\n<b>Qorbobo aytadigan so‘z:</b>\n<code>{x(h['matn'])}</code>\n\n"
+          "Tayyor videoni <b>shu xabarga javob qilib</b>, fayl ko‘rinishida yuboring (20 MB gacha).", chat)
+    if h.get("logo"): logo = Path(p) / "logotip.png"; Image.open(io.BytesIO(yukla(tg("getFile", file_id=h["logo"])["file_path"]))).convert("RGBA").save(logo)
+    elif h.get("belgi") is not None: logo = Path(p) / "logotip.png"; logo3d("bitta", h["nom"], h.get("soha"), h["belgi"], logo)
+    else: return
+    r = tg("sendDocument", fayl=("document", logo), chat_id=EGA, caption=f"{h['nom']}: logotip"); db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
 
 def ishchi():
     while True:
         chat = navbat.get(); h = ol(chat)
         try:
-            if h.get("q") != "yasalyapti": continue
+            if h.get("q") not in ("egada", "yasalyapti"): continue
+            if not h.get("video"):  # yangi buyurtma yoki eski tartibda qolgan ish
+                if h.get("tur") == "toliq": h["tolangan"] = True
+                h.update(q="egada", tur="buyurtma"); saqla(chat, h)
             with tempfile.TemporaryDirectory() as p:
-                logo = None
-                if h.get("logo"):
-                    yol = tg("getFile", file_id=h["logo"])["file_path"]; logo = Path(p) / "logo"
-                    logo.write_bytes(yukla(yol))
-                elif h.get("belgi") is not None:
-                    logo = Path(p) / "belgi.png"; logo3d("bitta", h["nom"], h.get("soha"), h["belgi"], logo)
-                nam = h["tur"] == "namuna"; chiq = Path(p) / ("namuna.mp4" if nam else "tabrik-videosi.mp4")
-                bosh = time.time(); video.yasa(h["nom"], h["matn"], logo, chiq, p, nam, uch=not h.get("logo") and h.get("belgi") is not None); log.info("video yasaldi (%s): %.0f s", h["tur"], time.time() - bosh)
-                if nam:
+                if h["tur"] == "buyurtma": buyurtma_egaga(chat, h, p); continue
+                if h["tur"] == "namuna":
+                    kir, chiq = Path(p) / "asl", Path(p) / "namuna.mp4"; kir.write_bytes(yukla(tg("getFile", file_id=h["video"])["file_path"]))
+                    b = time.time(); eni, boyi = video.namunala(kir, chiq, p); log.info("namuna tayyor: %.0f s", time.time() - b)
                     h["q"] = "korib"; saqla(chat, h)  # tugma videodan keyin darhol bosilishi mumkin
                     tg("sendVideo", fayl=("video", chiq), chat_id=chat, caption="Namuna tayyor! Yakuniy videoda NAMUNA yozuvi bo‘lmaydi, sifati ham yuqori.",
-                       supports_streaming=True, width=540, height=960, reply_markup=tugma([("✅ Yoqdi, to‘layman", "maqul")], [("✏️ O‘zgartirish", "buyurtma")]))
+                       supports_streaming=True, width=eni, height=boyi, reply_markup=KORIB)
                 else:
-                    tg("sendDocument", fayl=("document", chiq), chat_id=chat, disable_content_type_detection=True,
+                    tg("copyMessage", chat_id=chat, from_chat_id=EGA, message_id=h["vxabar"],
                        caption="Videongiz tayyor, rahmat! 🎄\n\nInstagram’ga joylaganda «AI» belgisini yoqing, aks holda video tavsiyalarga chiqmasligi mumkin.")
-                    h = {"q": "bosh"}; egaga(f"✅ Video mijozga yuborildi.", chat)
-            saqla(chat, h)
+                    saqla(chat, {"q": "bosh"}); egaga("✅ Video mijozga yuborildi.", chat)
         except Exception as xato:
-            log.exception("ish bajarilmadi"); h["q"] = "tasdiq" if h.get("tur") == "namuna" else "kutish"
-            if h.get("tur") == "namuna": h["tuz"] = max(0, h.get("tuz", 1) - 1)
+            log.exception("ish bajarilmadi"); tur = h.get("tur"); h["q"] = {"buyurtma": "tasdiq", "namuna": "egada"}.get(tur, "kutish")
+            if tur == "buyurtma" and h.get("tolangan"): h["q"] = "egada"
             saqla(chat, h)
             try:
-                yoz(chat, "Texnik nosozlik chiqdi, Axrorga xabar berdim.")
-                egaga(f"⚠️ {x(h.get('nom'))}: video chiqmadi ({x(type(xato).__name__)}).", chat, tugma([("🔁 Qayta yuborish", f"pul:{chat}:{h.get('id')}")]) if h["q"] == "kutish" else None)
+                if tur == "buyurtma" and h["q"] == "tasdiq": yoz(chat, "Buyurtmani yuborishda nosozlik chiqdi.", tugma([("🔁 Qayta yuborish", "yasa")]))
+                egaga(f"⚠️ {x(h.get('nom'))}: " + {"buyurtma": "buyurtma to‘liq kelmadi", "namuna": "namuna tayyorlanmadi, videoni qayta yuboring"}.get(tur, "video mijozga ketmadi") + f" ({x(type(xato).__name__)}).",
+                      chat, tugma([("🔁 Qayta yuborish", f"pul:{chat}:{h.get('id')}")]) if h["q"] == "kutish" else None)
             except Exception: log.exception("xabar ketmadi")
         finally: db.srem("ishlar", chat)
 

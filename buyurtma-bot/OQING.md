@@ -1,6 +1,13 @@
 # Tabrik videosi buyurtma boti
 
-Telegram bot: buyurtma oladi, namuna yasaydi, to'lov egasi tomonidan tasdiqlangach tayyor videoni yuboradi.
+Telegram bot: buyurtma oladi (nomi, logotipi, Qorbobo aytadigan so'z) va egasiga to'liq yuboradi.
+
+Egasi uchun tartib:
+1. Buyurtma keladi, shu bo'yicha Qorboboli video tayyorlanadi (HeyGen).
+2. Videoni o'sha buyurtma xabariga **javob qilib**, fayl ko'rinishida yuboring (20 MB gacha). Mijozga NAMUNA yozuvli kichik nusxasi boradi.
+3. Mijoz to'lab, chek yuborgach «Pul tushdi» tugmasini bosing. Asl video mijozga o'zi boradi.
+
+«Tayyor videoni ko'rish» tugmasidagi video: botga videoni `/namuna` izohi bilan yuboring.
 
 Render'da Environment bo'limiga kiritiladi (hech qachon faylga yozmang):
 - `BOT_TOKEN`: BotFather bergan token
