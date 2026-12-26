@@ -1,7 +1,7 @@
-"""Haqiqiy 3D logotip: emblema va kompaniya nomi (oltin, xrom, marmar, yog'och, shisha, neon) ikki tomonlama jism
-bo'lib quriladi, logo3d.c uni har tomondan yorug'lik, aks va soya bilan chizadi. Animatsiyada logotip tepadan
-tushadi, oldi, yoni, orqasi va ustini ko'rsatib aylanadi. Bir xil nom va raqam doim bir xil natija beradi."""
-import ctypes, gc, math, os, subprocess, sys, tempfile, zlib
+"""Haqiqiy 3D logotip: har bir harf, tokcha va emblema alohida jism (oltin, xrom, marmar, yog'och, sir, neon),
+logo3d.c ularni yorug'lik, aks va soya bilan chizadi. Harflar tepadan navbat bilan, to'rt xil usulda tushadi,
+keyin butun logotip aylanib oldi, yoni, orqasi va ustini ko'rsatadi. Bir xil nom va raqam doim bir xil natija beradi."""
+import ctypes, gc, math, os, subprocess, sys, zlib
 from pathlib import Path
 import cv2
 import numpy as np
@@ -33,7 +33,7 @@ def shovqin(h, w, k, u):
 def marmar(h, w, u, K):
     y, x = np.mgrid[0:h, 0:w].astype(F32) * (2 / K); n = shovqin(h, w, 165 * K, u); n2 = shovqin(h, w, 60 * K, u + 1)
     t = 1 - np.clip(abs(np.sin((x * .7 + y * 1.6) / 190 + n * 9 + n2 * 1.6)) * 3.4, 0, 1); t = cv2.GaussianBlur(t, (0, 0), 1.3) * np.clip(n2 * 1.8 - .4, 0, 1)
-    return np.array([246, 244, 241], F32) - (t[..., None] * np.array([108, 104, 98], F32)) - ((1 - n)[..., None] * 24)
+    return np.array([26, 28, 38], F32) + t[..., None] * np.array([190, 168, 150], F32) + (n * 26)[..., None]  # qora marmar, och tomirli
 def yogoch(h, w, u, K):
     y, x = np.mgrid[0:h, 0:w].astype(F32) * (2 / K); n = shovqin(h, w, 260 * K, u); t = np.random.default_rng(u).random((h, 24)).astype(F32)
     tola = cv2.GaussianBlur(cv2.resize(t, (w, h), interpolation=cv2.INTER_CUBIC), (0, 0), .8)
@@ -64,45 +64,42 @@ def shrift(nomlar, matn, o):
         f = ImageFont.truetype(str(SH / "3d" / n), 60)
         if bor(f, matn): return str(SH / "3d" / n)
     return str(SH / "3d/FiraSans-Black.ttf")
-def qatorla(matn, yol, w, h):
-    """Eng katta sig'adigan bir yoki ikki qatorli joylashuv."""
-    s = matn.split(); eng = None
-    for q in [[matn]] + [[" ".join(s[:i]), " ".join(s[i:])] for i in range(1, len(s))]:
-        f = ImageFont.truetype(yol, 200); en = max(f.getbbox(x)[2] - f.getbbox(x)[0] for x in q)
-        l, t, r, b = f.getbbox("HÇgy" if any(c in "gjpqy" for c in matn) else "H"); bo = (b - t) * (1 if len(q) == 1 else 2.52)
-        o = min(200 * w / en, 200 * h * (.62 if len(q) == 1 else .72) / bo)
-        k = o / (1.12 if len(q) > 1 else 1), -en  # teng bo'lsa, qatorlari baravarrog'i
-        if eng is None or k > eng[0]: eng = (k, o, q)
-    return int(eng[1]), eng[2]
-def yoz(d, qat, yol, o, cx, cy):
-    f = ImageFont.truetype(yol, o); l, t, r, b = f.getbbox("H"); bal = b - t; qad = bal * 1.52
-    for i, q in enumerate(qat):
-        L, _, R, _ = f.getbbox(q); d.text((cx - (L + R) / 2, cy - (t + b) / 2 + (i - (len(qat) - 1) / 2) * qad), q, font=f, fill=255)
+def bosh_harf(nom):
+    m = nom.replace("ʻ", "‘").replace("'", "‘").replace("`", "‘").replace("ʼ", "’"); return " ".join(m.upper().split())
+def bolakla(qator):
+    """Qatorni alohida tushadigan bo'laklarga ajratadi; O‘ va G‘ belgisi bilan bitta bo'lak."""
+    b = []
+    for c in qator:
+        if b and c in "‘’" and b[-1] != " ": b[-1] += c
+        else: b.append(c)
+    return b
+def qatorla(matn, yol, eni, dizayn):
+    """1-3 qatorli eng yirik joylashuv, qatorlar eni bir-biriga yaqin: [(qator, harf balandligi)], tepadan pastga."""
+    f = ImageFont.truetype(yol, 200); l, t, r, b = f.getbbox("H"); bal = b - t; s = matn.split(); eng = None
+    def en(q): return sum(.3 if c == " " else f.getlength(c) / bal + ORA for c in bolakla(q))
+    for q in [[matn]] + [[" ".join(s[:i]), " ".join(s[i:])] for i in range(1, len(s))] + [[" ".join(s[:i]), " ".join(s[i:k]), " ".join(s[k:])] for i in range(1, len(s)) for k in range(i + 1, len(s))]:
+        e = [en(x) for x in q]; past = min(eni / max(e), dizayn[len(q) - 1] / sum(min(1.6, max(e) / x) for x in e)); h = [past * min(1.6, max(e) / x) for x in e]
+        k = sum(a * a * x for a, x in zip(h, e)) * (1, .92, .8)[len(q) - 1]  # harflar egallagan yuza
+        if eng is None or k > eng[0]: eng = (k, list(zip(q, h)))
+    return eng[1]
 
 # ---------- uslublar ----------
-# lavha shakli, lavha yuzasi, hoshiya, harf materiali, medalyon, shriftlar, KATTA harf
+# hosh: harf chetining va yonining materiali, yuz: harf yuzi ("kes": o'rtasigacha qirrali), em: emblema shakli
+INGICHKA = {"Gloock-Regular.ttf": .034, "Lora-BoldItalic.ttf": .02, "YoungSerif-Regular.ttf": .012, "ArsenalSC-Regular.ttf": .035}  # ingichka chiziqlari uzilib qolmasin
+ORA = .13  # harflar orasi, harf balandligiga nisbatan
 KR = ["ArsenalSC-Regular.ttf", "Tektur-Medium.ttf", "Lora-BoldItalic.ttf", "FiraSans-Black.ttf"]
 USLUB = [
- dict(nom="Oltin va koʻk sir", em="doira", lav="kapsula", yuza=("sir", (12, 34, 88)), hosh="oltin", harf="oltin", med=("sir", (12, 34, 88)), sh=["Gloock-Regular.ttf", "Lora-BoldItalic.ttf"]),
- dict(nom="Xrom va qizil", em="olti", lav="qiya", yuza=("sir", (150, 10, 22)), hosh="xrom", harf="xrom", med=("taroq", (44, 48, 56)), sh=["BigShoulders-Bold.ttf", "Tektur-Medium.ttf"], kat=1),
- dict(nom="Marmar va pushti oltin", em="qalqon", lav="tort", yuza=("marmar",), hosh="pushti", harf="pushti", med=("marmar",), sh=["YoungSerif-Regular.ttf", "Lora-BoldItalic.ttf"]),
- dict(nom="Zumrad va oltin", em="doira", lav="tort", yuza=("sir", (4, 74, 54)), hosh="oltin", harf="oltin", med=("metall", "oltin"), sh=["ArsenalSC-Regular.ttf"]),
- dict(nom="Yongʻoq yogʻochi va jez", em="kvadrat", lav="tort", yuza=("yogoch",), hosh="jez", harf="jez", med=("yogoch",), sh=["EricaOne-Regular.ttf", "FiraSans-Black.ttf"]),
- dict(nom="Rangli shisha", em="kvadrat", lav="bayroq", yuza=("sir", (238, 243, 250)), hosh="xrom", harf="*", med=("*",), sh=["Outfit-Bold.ttf", "FiraSans-Black.ttf"]),
- dict(nom="Qora poʻlat va mis", em="olti", lav="qirqma", yuza=("taroq", (38, 40, 46)), hosh="mis", harf="mis", med=("taroq", (30, 31, 36)), sh=["Boldonse-Regular.ttf", "Tektur-Medium.ttf"], kat=1),
- dict(nom="Oq keramika", em="doira", lav="tort", yuza=("sir", (244, 242, 238)), hosh="*", harf="*", med=("*",), sh=["WorkSans-BoldItalic.ttf", "Lora-BoldItalic.ttf"]),
- dict(nom="Neon", em="kvadrat", lav="tort", yuza=("taroq", (22, 25, 36)), hosh="xrom", harf="neon", med=("taroq", (14, 16, 26)), sh=["Tektur-Medium.ttf"]),
+ dict(nom="Quyma oltin", em="doira", yuz=("kes",), hosh="oltin", med=("sir", (12, 34, 88)), sh=["Gloock-Regular.ttf", "Lora-BoldItalic.ttf"]),
+ dict(nom="Xrom va qizil", em="olti", yuz=("sir", (176, 12, 26)), hosh="xrom", med=("taroq", (44, 48, 56)), sh=["BigShoulders-Bold.ttf", "Tektur-Medium.ttf"]),
+ dict(nom="Qora marmar va pushti oltin", em="qalqon", yuz=("marmar",), hosh="pushti", med=("marmar",), sh=["YoungSerif-Regular.ttf", "Lora-BoldItalic.ttf"]),
+ dict(nom="Zumrad va oltin", em="doira", yuz=("sir", (4, 92, 66)), hosh="oltin", med=("metall", "oltin"), sh=["NationalPark-Bold.ttf", "FiraSans-Black.ttf"]),
+ dict(nom="Yongʻoq yogʻochi va jez", em="kvadrat", yuz=("yogoch",), hosh="jez", med=("yogoch",), sh=["EricaOne-Regular.ttf", "FiraSans-Black.ttf"]),
+ dict(nom="Rangli sir va xrom", em="kvadrat", yuz=("*",), hosh="xrom", med=("*",), sh=["Outfit-Bold.ttf", "FiraSans-Black.ttf"]),
+ dict(nom="Qora poʻlat va mis", em="olti", yuz=("taroq", (40, 42, 48)), hosh="mis", med=("taroq", (30, 31, 36)), sh=["Boldonse-Regular.ttf", "Tektur-Medium.ttf"]),
+ dict(nom="Oq keramika", em="doira", yuz=("sir", (246, 244, 240)), hosh="*", med=("*",), sh=["WorkSans-BoldItalic.ttf", "Lora-BoldItalic.ttf"]),
+ dict(nom="Neon", em="kvadrat", yuz=("taroq", (20, 22, 34)), hosh="xrom", med=("taroq", (14, 16, 26)), neon=1, sh=["Tektur-Medium.ttf"]),
 ]
 NEON = [(40, 220, 255), (255, 70, 170), (90, 255, 150), (255, 176, 40)]
-
-def lavha_chiz(tur, x, y, w, h, i, K):
-    """Chap va o'ng tomoni bir xil shakl: orqasidan ham shunday ko'rinadi."""
-    x, y, X, Y = x + i, y + i, x + w - i, y + h - i
-    if tur == "qirqma": c = 44 * K - i * .6; p = [(x + c, y), (X - c, y), (X, y + c), (X, Y - c), (X - c, Y), (x + c, Y), (x, Y - c), (x, y + c)]
-    elif tur == "qiya": q = 46 * K; p = [(x + i * .3, y), (X - i * .3, y), (X - q, Y), (x + q, Y)]
-    elif tur == "bayroq": q = 50 * K; p = [(x + q, y), (X - q, y), (X - i * .2, (y + Y) / 2), (X - q, Y), (x + q, Y), (x + i * .2, (y + Y) / 2)]
-    else: r = (Y - y) / 2 if tur == "kapsula" else 34 * K - i * .5; return lambda d: d.rounded_rectangle((x, y, X, Y), r, fill=255)
-    return lambda d: d.polygon(p, fill=255)
 
 def emblema_shakl(tur, x, y, r):
     if tur == "doira": return lambda d: d.ellipse((x - r, y - r, x + r, y + r), fill=255)
@@ -115,86 +112,109 @@ def emblema_shakl(tur, x, y, r):
 
 # ---------- jism ----------
 C = ctypes.CDLL(os.environ.get("LOGO3D_SO") or str(Path(__file__).resolve().parent / "chizuvchi.so"))
-C.jism_och.restype = ctypes.c_void_p
+C.jism_och.restype = C.sahna_och.restype = ctypes.c_void_p
 RAMPA = {n: i for i, n in enumerate(METALL)}
 
 class Jism:
-    """Bitta logotipning 3D jismi. K: bir birlikka to'g'ri keladigan piksel (aniqlik)."""
-    def __init__(self, nom, soha, n, K=1.):
-        u = zlib.crc32(asos.soda(nom).encode()); s = USLUB[(u + n) % len(USLUB)]; davr = n // len(USLUB)
-        _, belgilar, ranglar, *_ = asos.SOHA.get(soha) or asos.SOHA["boshqa"]
-        ozi = tuple(min(255, int(v * 1.25 + 12)) for v in asos.rgb(ranglar[(u + n) % 3])); belgi = chr(asos.BELGI[belgilar[(u // 7 + n) % 3]]); harfli = (u // 3 + n + davr) % 4 == 3
-        neon = NEON[(u + n + davr) % 4]; h, w = int(BO * K), int(EN * K)
-        matn = nom.replace("ʻ", "‘").replace("'", "‘").replace("`", "‘").replace("ʼ", "’")
-        if s.get("kat"): matn = matn.upper()
-        shr = s["sh"] if davr == 0 or any("А" <= c <= "ӿ" for c in matn) else [USLUB[(u + n + 4) % len(USLUB)]["sh"][0]]
-        yol = shrift(shr + s["sh"] + KR, matn, 60)
-        def tekst(t):
-            if t[0] == "*": return np.array(ozi, F32)
-            if t[0] == "sir": return np.array(t[1], F32)
-            if t[0] == "metall": return np.array((255, 255, 255), F32)
-            return marmar(h, w, u % 9999, K) if t[0] == "marmar" else yogoch(h, w, u % 9999, K) if t[0] == "yogoch" else taralgan(h, w, u % 9999, t[1])
-        # joylashuv: emblema tepada, nomi ostidagi lavhada
-        ly, lh, mr, mx, my = 236 * K, 244 * K, 134 * K, w / 2, 146 * K; zb = 268 * K; za = lh + ly - 24 * K; tcy = (zb + za) / 2 + 4 * K
-        chet = {"kapsula": 74, "qiya": 74, "bayroq": 70}.get(s["lav"], 44) * K
-        o, qat = qatorla(matn, yol, w - 24 * K - 2 * chet, (za - zb) * 1.34)
-        if len(qat) > 1: o = int(o * .88); tcy += 7 * K  # emblemaga tegmasin
-        f = ImageFont.truetype(yol, o); en = max(f.getbbox(q)[2] - f.getbbox(q)[0] for q in qat)
-        lw = float(np.clip(en + 2 * chet, 560 * K, w - 24 * K)); lx = (w - lw) / 2
-        LV = lambda i: shakl(lavha_chiz(s["lav"], lx, ly, lw, lh, i * K, K), h, w); EV = lambda i: shakl(emblema_shakl(s["em"], mx, my, mr - i * K), h, w)
-        def emb(d):
-            fi = str(SH / "fa-solid-900.ttf"); t = belgi
-            if harfli: t = asos.harflar(nom, soha).replace("ʻ", "‘"); fi = shrift([Path(yol).name] + KR, t, 60)
-            g = ImageFont.truetype(fi, 200); l, a, r, b = g.getbbox(t); g = ImageFont.truetype(fi, int(200 * min(146 * K / (r - l), 132 * K / (b - a)))); l, a, r, b = g.getbbox(t)
-            d.text((mx - (l + r) / 2, my - (a + b) / 2), t, font=g, fill=255)
-        L, Li, M, Mi, Ha, Em = LV(0), LV(13), EV(0), EV(17), shakl(lambda d: yoz(d, qat, yol, o, w / 2, tcy), h, w), shakl(emb, h, w)
-        neonli = s["harf"] == "neon"
-        # balandliklar, birlik: hoshiya 24, lavha yuzi 17, emblema 34, harflar yuzdan 11-15 baland
-        z = np.where(L > .5, 17 + bort(L, 7 * K, 7), 0).astype(F32); z = np.where(Li > .5, 24 - bort(Li, 5 * K, 7), z)
-        hq = ichki(Ha); qalin = max(3 * K, float(np.percentile(hq[hq > 0], 97))); yirik = qalin > 5 * K
-        if not neonli: z = np.where(Ha > .5, 17 + 7 + bort(Ha, 5 * K if yirik else qalin, 7, "yumaloq" if yirik else "qirra"), z)
-        zm = np.where(M > .5, 27 + bort(M, 8 * K, 9), 0); zm = np.where(Mi > .5, 36 - bort(Mi, 6 * K, 9), zm)
-        if s["med"][0] in ("*", "metall"): zm = np.where(Mi > .5, 27 + bort(Mi, 6 * K, -0.) + bort(Mi, 62 * K, 9), zm)  # bo'rtgan yuz
-        if not neonli: zm = np.where(Em > .5, np.maximum(zm, 27) + 7 + bort(Em, 7 * K, 7), zm)
-        z = np.where(M > .5, np.maximum(zm, z), z).astype(F32); jm = np.maximum(L, M)
-        kat = 2; J2 = np.maximum(shakl(lavha_chiz(s["lav"], lx * kat, ly * kat, lw * kat, lh * kat, 0, K * kat), h * kat, w * kat), shakl(emblema_shakl(s["em"], mx * kat, my * kat, mr * kat), h * kat, w * kat))
-        d2 = cv2.resize(cv2.GaussianBlur(cv2.distanceTransform((J2 > .5).astype(np.uint8), cv2.DIST_L2, 5) - cv2.distanceTransform((J2 <= .5).astype(np.uint8), cv2.DIST_L2, 5), (0, 0), 1.6 * K), (w, h), interpolation=cv2.INTER_AREA) / (kat * K)
-        zt = cv2.dilate(z, np.ones((9, 9), np.uint8)); z = np.where(jm > .5, z, zt); z = cv2.GaussianBlur(z, (0, 0), .85 * K).astype(F32)
+    """Bitta qattiq jism: balandlik xaritasi (z, birlik), chet niqobi (J2, ikki barobar aniqlikda) va materiallar."""
+    def __init__(self, z, J2, id_, alb, mat, K, em=None, oyna=1, egri=(.12, .2), pol=0.):
+        h, w = z.shape; jm = cv2.resize(J2, (w, h), interpolation=cv2.INTER_AREA); q = (J2 > .5).astype(np.uint8)
+        d2 = cv2.resize(cv2.GaussianBlur(cv2.distanceTransform(q, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - q, cv2.DIST_L2, 5), (0, 0), 1.5 * K), (w, h), interpolation=cv2.INTER_AREA) / (2 * K)
+        z = z.astype(F32); z = np.where(jm > .5, z, cv2.dilate(np.where(jm > .5, z, 0), np.ones((9, 9), np.uint8))); z = cv2.GaussianBlur(z, (0, 0), .85 * K).astype(F32)
         gx, gy = cv2.Sobel(z, cv2.CV_32F, 1, 0, ksize=3) / 8 * K, cv2.Sobel(z, cv2.CV_32F, 0, 1, ksize=3) / 8 * K; nn = 1 / np.sqrt(gx * gx + gy * gy + 1); nx, ny = [cv2.GaussianBlur(-g * nn, (0, 0), .8 * K) for g in (gx, gy)]
-        y, x = np.mgrid[0:h, 0:w].astype(F32); X, Y = x / w * 2 - 1, y / h * 2 - 1  # tekis yuzaga yengil egrilik: aks o'zgarib turadi
-        med = M > .5; nx = nx + np.where(med, (x - mx) / mr * .16, X * .13); ny = ny + np.where(med, (y - my) / mr * .16, (y - (ly + lh / 2)) / lh * .34)
-        ny = ny + np.where(Ha > .5, (y - tcy) / lh * .35, 0); nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1)); q = 1 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-6); nx, ny = nx * q, ny * q
+        y, x = np.mgrid[0:h, 0:w].astype(F32); nx = nx + (x / w * 2 - 1) * egri[0]; ny = ny + (y / h * 2 - 1) * egri[1]  # yengil egrilik: aks o'zgarib turadi
+        nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0, 1)); q = 1 / np.sqrt(nx * nx + ny * ny + nz * nz + 1e-6); nx, ny = nx * q, ny * q
         ao = np.clip(1 - (cv2.GaussianBlur(z, (0, 0), 7 * K) - z).clip(0, None) / 9 - (cv2.GaussianBlur(z, (0, 0), 2.5 * K) - z).clip(0, None) / 14, .15, 1)
-        # materiallar: 0 hoshiya, 1 lavha, 2 harf, 3 emblema hoshiyasi, 4 emblema yuzi, 5 belgi, 7 yon yo'lak rangi
-        kengay = lambda m: cv2.dilate(m, np.ones((3, 3), np.uint8)) > .5
-        id_ = np.zeros((h, w), np.uint8); id_[(Li > .5) & ~med] = 1; id_[med] = 3; id_[Mi > .5] = 4
-        if not neonli: id_[kengay(Ha) & ~med] = 2; id_[kengay(Em)] = 5
-        alb = np.empty((h, w, 3), F32); alb[:] = ozi
-        for i, t in ((1, s["yuza"]), (4, s["med"])): m_ = id_ == i; r = tekst(t); alb[m_] = r[m_] if r.ndim == 3 else r
-        mh = "xrom" if s["hosh"] == "*" else s["hosh"]; mb = "xrom" if s["med"][0] == "*" else None if s["med"][0] == "metall" else s["harf"]
+        t = [np.ascontiguousarray(a.astype(F32)) for a in (z, d2, nx, ny, ao)] + [np.ascontiguousarray(id_.astype(np.uint8)), np.ascontiguousarray(alb.clip(0, 255).astype(np.uint8)), em]
+        self.mat = np.ascontiguousarray(np.array(mat, F32)); p = lambda a: None if a is None else a.ctypes.data_as(ctypes.c_void_p); fl = ctypes.c_float
+        self.j = ctypes.c_void_p(C.jism_och(w, h, fl(K), fl(float(z[jm > .5].max()) + 2), fl(pol), *[p(a) for a in t], p(RAMPALAR), p(self.mat), oyna))
+        self.t = [t[1], em]  # qolganini C nusxalab oldi, xotira bo'shaydi
+RAMPALAR = np.ascontiguousarray(np.stack([METALL[k] for k in METALL]) / 255).astype(F32)
+
+class Logo:
+    """Butun logotip: jismlar va ularning joyi (x, tagi, turi, qatori)."""
+    def __init__(self, nom, soha, n, K=1.):
+        self.K = K; self.u = u = zlib.crc32(asos.soda(nom).encode()); s = self.s = USLUB[(u + n) % len(USLUB)]; davr = n // len(USLUB)
+        _, belgilar, ranglar, *_ = asos.SOHA.get(soha) or asos.SOHA["boshqa"]
+        self.ozi = tuple(min(255, int(v * 1.25 + 12)) for v in asos.rgb(ranglar[(u + n) % 3])); belgi = chr(asos.BELGI[belgilar[(u // 7 + n) % 3]]); harfli = (u // 3 + n + davr) % 4 == 3
+        self.neon = NEON[(u + n + davr) % 4] if s.get("neon") else None; self.tur = (u // 5 + n) % 4; matn = bosh_harf(nom)
+        shr = s["sh"] if davr == 0 or any("А" <= c <= "ӿ" for c in matn) else [USLUB[(u + n + 4) % len(USLUB)]["sh"][0]]
+        self.yol = shrift(shr + s["sh"] + KR, matn, 60); qat = qatorla(matn, self.yol, 860, (215, 300, 315)); mr = (104, 92, 78)[len(qat) - 1]; TB = 12
+        self.jism, self.joy, bor_, y, sinf = [], [], {}, 0., []
+        f = ImageFont.truetype(self.yol, 200); l, t, r, b = f.getbbox("H"); hq = ichki(shakl(lambda d: d.text((-l, -t), "H", font=f, fill=255), b - t, r - l)); yarim = float(np.percentile(hq[hq > 0], 96)) / (b - t)
+        self.qalinlash = max(INGICHKA.get(Path(self.yol).name, 0.), .092 - yarim); kengl = []  # ingichka shrift 3D uchun yo'g'onlashtiriladi
+        for qi, (q, bal) in enumerate(reversed(qat)):  # pastki qator birinchi quriladi
+            m = bal / (b - t); b_ = bolakla(q); e = [bal * .3 if c == " " else f.getlength(c) * m + bal * ORA for c in b_]; x = -sum(e) / 2; kengl.append(sum(e))
+            for c, w in zip(b_, e):
+                if c != " ":
+                    k = c, round(bal)
+                    if k not in bor_: bor_[k] = self.harf(c, bal)
+                    j, dx, past = bor_[k]; self.jism.append(j); self.joy.append((x + w / 2 + dx, y + past, "harf", qi))
+                x += w
+            y += bal; self.jism.append(None); self.joy.append((0., y, "tokcha", qi)); y += TB
+        for i, j in enumerate(self.joy):
+            if j[2] == "tokcha": self.jism[i] = self.tokcha(max(kengl[j[3]:j[3] + 2]) + 4, TB)
+        self.jism.append(self.emblema(belgi, asos.harflar(nom, soha).replace("ʻ", "‘") if harfli else None, mr)); self.joy.append((0., y - 3, "emblema", len(qat)))
+        self.bal = y - 3 + 2 * mr
+    def mt(self, t, k=.9): return (0, 0, k) if t == "*" else (1, RAMPA[t], 1)
+    def yal(self, t): return (1, RAMPA[t[1]], 1) if t[0] == "metall" else (0, 0, {"marmar": .55, "yogoch": .42, "taroq": .45}.get(t[0], .8))
+    def tekst(self, t, h, w, u):
+        if t[0] == "*": return np.array(self.ozi, F32)
+        if t[0] in ("sir", "metall", "kes"): return np.array(t[1] if t[0] == "sir" else (255, 255, 255), F32)
+        K = self.K; return marmar(h, w, u % 9999, K) if t[0] == "marmar" else yogoch(h, w, u % 9999, K) if t[0] == "yogoch" else taralgan(h, w, u % 9999, t[1])
+    def yolak(self): return [c / 255 for c in (self.neon or ((14, 44, 120) if self.s["hosh"] == "oltin" and self.s["yuz"][0] == "kes" else (240, 240, 236) if self.s["hosh"] == "*" else self.ozi))]
+    def nur(self, m, rg, jm):
+        K = self.K; b = np.ones((max(2, int(3 * K)),) * 2, np.uint8); ring = cv2.GaussianBlur(np.clip(cv2.dilate(m, b) - cv2.erode(m, b), 0, 1), (0, 0), 1.0 * K); rg = np.array(rg, F32); em = np.zeros(m.shape + (3,), F32)
+        for s_, k_ in ((16 * K, .7), (7 * K, .6), (3 * K, .6)): em += (cv2.GaussianBlur(ring, (0, 0), s_) * k_ * (jm > .5))[..., None] * rg
+        return np.ascontiguousarray((em + np.clip(ring * 1.5, 0, 1)[..., None] * (rg * .35 + 165)).clip(0, 255).astype(np.uint8))
+    def harf(self, c, bal):
+        """Bitta harf jismi; (jism, x siljishi, tagining balandligi) qaytaradi."""
+        K, s = self.K, self.s; f = ImageFont.truetype(self.yol, 200); l, t, r, b = f.getbbox("H"); f = ImageFont.truetype(self.yol, max(8, round(200 * bal * 2 * K / (b - t)))); l, t, r, b = f.getbbox("H")
+        sw = round(self.qalinlash * (b - t)); l, t, r, b = f.getbbox("H", stroke_width=sw)
+        L, T_, R, B = f.getbbox(c, stroke_width=sw); m = shakl(lambda d: d.text((-L, -T_), c, font=f, fill=255, stroke_width=sw), B - T_, R - L); ust, past = max(0, T_ - t), max(0, b - B); chek = (b - t) - ust - past
+        if m.shape[0] > chek: m = cv2.resize(m, (m.shape[1], max(4, chek)), interpolation=cv2.INTER_AREA)  # quyrug'i yoki belgisi bor harf qatorga sig'adi
+        g = int(8 * K) * 2; m = cv2.resize(m, None, fx=2 * K * bal / (b - t), fy=2 * K * bal / (b - t), interpolation=cv2.INTER_AREA) if sw else m; past *= 2 * K * bal / (b - t); m = cv2.copyMakeBorder(m, g, g + m.shape[0] % 2, g, g + m.shape[1] % 2, cv2.BORDER_CONSTANT); h, w = m.shape[0] // 2, m.shape[1] // 2
+        J = cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA); d = ichki(J); yarim = float(np.percentile(d[d > 0], 96)); A = bal * .115; hosh = min(5.5 * K, yarim * .42)
+        id_ = np.zeros((h, w), np.uint8); alb = np.empty((h, w, 3), F32); alb[:] = self.ozi; em = None; u = self.u + zlib.crc32(c.encode())
+        if s["yuz"][0] == "kes": z = A + bort(J, max(yarim, 2), min(15, yarim / K * .8), "qirra")
+        else:
+            ich = np.where(d > hosh, 1, 0).astype(F32); q = hosh / K; z = A + bort(J, hosh * .6, q * .8)
+            z = np.where(ich > .5, A + q * .8 - bort(ich, 2.5 * K, 3.2) + (bort(ich, max(2, yarim - hosh), 7) if s["yuz"][0] in ("*", "sir") else 0), z); id_[ich > .5] = 1
+            r_ = self.tekst(s["yuz"], h, w, u); alb[ich > .5] = r_[ich > .5] if r_.ndim == 3 else r_
+            if self.neon: em = self.nur(np.where(d > hosh + max(1., (yarim - hosh) * .42), 1, 0).astype(F32), NEON[(NEON.index(self.neon) + 1) % 4], ich)
+        mat = [self.mt(s["hosh"]), self.yal(s["yuz"]) if s["yuz"][0] != "kes" else (0, 0, 0)] + [(0, 0, 0)] * 5 + [self.yolak()]
+        # tayanch: getlength bo'yicha markazdan harf markazigacha
+        dx = ((L + R) / 2 - f.getlength(c) / 2) * bal / (b - t); return Jism(z, m, id_, alb, mat, K, em, 1, (.16, .26), g / 2 / K), dx, past / (2 * K)
+    def tokcha(self, en, bal):
+        K = self.K; g = int(5 * K); h, w = int(bal * K) + 2 * g, int(en * K) + 2 * g; ch = lambda k: (lambda d: d.rounded_rectangle((g * k, g * k, (w - g) * k - 1, (h - g) * k - 1), 5 * K * k, fill=255))
+        J = shakl(ch(1), h, w); alb = np.empty((h, w, 3), F32); alb[:] = self.ozi
+        return Jism(self.qalin() + bort(J, 5 * K, 5), shakl(ch(2), h * 2, w * 2), np.zeros((h, w)), alb, [self.mt(self.s["hosh"])] + [(0, 0, 0)] * 6 + [self.yolak()], K, None, -1, (.22, .5), g / K)
+    def qalin(self): return 30.
+    def emblema(self, belgi, harflar, mr):
+        K, s = self.K, self.s; S = int((mr * 2.12 + 16) * K); R = mr * K; mx = my = S / 2; EV = lambda i, k=1: shakl(emblema_shakl(s["em"], mx * k, my * k, (R - i * K) * k), S * k, S * k)
+        def emb(d):
+            fi, t = str(SH / "fa-solid-900.ttf"), belgi
+            if harflar: t = harflar; fi = shrift([Path(self.yol).name] + KR, t, 60)
+            g = ImageFont.truetype(fi, 200); l, a, r, b = g.getbbox(t); g = ImageFont.truetype(fi, int(200 * min(1.08 * R / (r - l), .98 * R / (b - a)))); l, a, r, b = g.getbbox(t)
+            d.text((mx - (l + r) / 2, my - (a + b) / 2), t, font=g, fill=255)
+        M, Mi, Em = EV(0), EV(13), shakl(emb, S, S); z = 24 + bort(M, 7 * K, 8); z = np.where(Mi > .5, 32 - bort(Mi, 5 * K, 8), z)
+        if s["med"][0] in ("*", "metall"): z = np.where(Mi > .5, 24 + bort(Mi, .55 * R, 8), z)
+        if not self.neon: z = np.where(Em > .5, np.maximum(z, 24) + 6 + bort(Em, 6 * K, 6), z)
+        id_ = np.zeros((S, S), np.uint8); id_[Mi > .5] = 4; em = None
+        if self.neon: em = self.nur(Em, self.neon, M)
+        else: id_[cv2.dilate(Em, np.ones((3, 3), np.uint8)) > .5] = 5
+        alb = np.empty((S, S, 3), F32); alb[:] = self.ozi; r = self.tekst(s["med"], S, S, self.u); alb[id_ == 4] = r[id_ == 4] if r.ndim == 3 else r
+        mb = "xrom" if s["med"][0] == "*" or s["hosh"] == "*" else None if s["med"][0] == "metall" else s["hosh"]
         if mb is None: alb[id_ == 5] = (8, 92, 66)
-        mt = lambda t, k=1.: (0, 0, k) if t in ("*", None) else (1, RAMPA[t], 1)
-        yal = lambda t: (1, RAMPA[t[1]], 1) if t[0] == "metall" else (0, 0, {"marmar": .55, "yogoch": .42, "taroq": .45}.get(t[0], .75))
-        yolak = neon if neonli else ozi
-        self.mat = np.array([mt(s["hosh"], .9), yal(s["yuza"]), mt("oltin" if neonli else s["harf"], .9), mt(mh), yal(s["med"]), mt(mb if not neonli else "oltin", .9), (0, 0, 0), [c / 255 for c in yolak]], F32)
-        em = None
-        if neonli:
-            em = np.zeros((h, w, 3), F32)
-            for m_, rg, k0 in ((Em, neon, M), (Ha, NEON[(NEON.index(neon) + 1) % 4], L)):
-                b = np.ones((max(2, int(4 * K)),) * 2, np.uint8); ring = cv2.GaussianBlur(np.clip(cv2.dilate(m_, b) - cv2.erode(m_, b), 0, 1), (0, 0), 1.1 * K); rg = np.array(rg, F32)
-                for s_, k_ in ((26 * K, .9), (10 * K, .7), (4 * K, .6)): em += (cv2.GaussianBlur(ring, (0, 0), s_) * k_ * (k0 > .5))[..., None] * rg
-                em += (np.clip(ring * 1.5, 0, 1))[..., None] * (rg * .35 + 165)
-            em = np.ascontiguousarray(em.clip(0, 255).astype(np.uint8))
-        self.ramp = np.ascontiguousarray(np.stack([METALL[k] for k in METALL]) / 255).astype(F32)
-        T = float(z[jm > .5].max()) + 2; pol = h / K - (ly + lh) / K
-        self.t = [np.ascontiguousarray(a.astype(F32)) for a in (z, d2, nx, ny, ao)] + [np.ascontiguousarray(id_), np.ascontiguousarray(alb.clip(0, 255).astype(np.uint8)), em]
-        p = lambda a: None if a is None else a.ctypes.data_as(ctypes.c_void_p); fl = ctypes.c_float
-        self.j = ctypes.c_void_p(C.jism_och(w, h, fl(K), fl(T), fl(pol), *[p(a) for a in self.t], p(self.ramp), p(self.mat)))
-        self.t = [self.t[1], em]  # qolganini C nusxalab oldi, xotira bo'shaydi
-    def kadr(self, prm, W, H, fon=1, chiq=None):
-        """prm: burilish, og'ish_x, og'ish_z, balandlik, kamera_tik, kamera_yon, masshtab, nishon_y"""
-        k = 3 if fon else 4; chiq = np.empty((H, W, k), np.uint8) if chiq is None else chiq
-        C.chiz_kadr(self.j, (ctypes.c_float * 8)(*prm), W, H, fon, chiq.ctypes.data_as(ctypes.c_void_p), chiq.strides[0]); return chiq
+        mat = [self.mt("xrom" if s["hosh"] == "*" else s["hosh"])] + [(0, 0, 0)] * 3 + [self.yal(s["med"]), self.mt(mb) if mb else (0, 0, .8), (0, 0, 0), self.yolak()]
+        past = np.nonzero(M.max(1) > .5)[0][-1]; return Jism(z, EV(0, 2), id_, alb, mat, K, em, -1, (.16, .16), (S - 1 - past) / K)
+
+class Sahna:
+    def __init__(self, logo, W, H, fon=1):
+        self.l, self.W, self.H, self.kad = logo, W, H, np.zeros((H, W, 3 if fon else 4), np.uint8); self.s = ctypes.c_void_p(C.sahna_och(W, H, fon))
+        for j in logo.jism: C.sahna_qosh(self.s, j.j)
+    def chiz(self, hol, kamera):
+        a = np.ascontiguousarray(np.array(hol, F32)); C.sahna_kadr(self.s, a.ctypes.data_as(ctypes.c_void_p), (ctypes.c_float * 4)(*kamera), self.kad.ctypes.data_as(ctypes.c_void_p), self.kad.strides[0]); return self.kad
 
 def tozala():
     """Bo'shagan xotirani tizimga qaytaradi: serverda bor-yo'g'i 512 MB."""
@@ -203,44 +223,60 @@ def tozala():
     except OSError: pass
 
 # ---------- harakat ----------
-TUSH, YER = .52, 1.0       # polga tegish va aylanish boshlanishi, soniya
-def holat(t, fps, N, masshtab, nishon):
-    """t soniyadagi holat: tushadi, sakrab turadi, to'liq aylanadi (har yarim aylanishda kamera ustidan ko'rsatadi).
-    N: yarim aylanishdagi kadrlar soni; tomonlar bir xil bo'lgani uchun ikkinchi yarmi takror chizilmaydi."""
-    if t < TUSH: y = 860 * (1 - (t / TUSH) ** 2)
-    else:
-        y, q, v = 0., t - TUSH, .26
-        for bal in (80., 16.):
-            if q < v: y = bal * 4 * (q / v) * (1 - q / v); break
-            q -= v; v *= .5
-    q = t - TUSH; s = math.exp(-6 * q) if q > 0 else 1; s = 0 if t >= YER else s
-    ox = .16 * (1 - t / TUSH) if q < 0 else -.05 * s * math.sin(q * 15); oz = -.13 * (1 - t / TUSH) if q < 0 else .035 * s * math.sin(q * 13)
-    e = .48; w = math.pi * fps / N; D = 2 * math.pi / w + e; r = t - YER  # tezlashish, tekis aylanish, sekinlashish
-    bur = 0 if r <= 0 else 2 * math.pi if r >= D else w * r * r / (2 * e) if r < e else w * (r - e / 2) if r < D - e else 2 * math.pi - w * (D - r) ** 2 / (2 * e)
-    ust = math.sin(bur) ** 2; bur = bur % math.pi if r > 0 else -.8 * (1 - min(1, t / TUSH) ** 1.5)
-    return tuple(round(v, 5) for v in (bur, ox, oz, y, .11 + .60 * ust, 0., masshtab * (1 - .03 * ust), nishon - 14 * ust))
-def uzunlik(fps, N, tin): return int((YER + .48 + 2 * N / fps + tin) * fps)
+TUSH = .78  # bitta harfning tushish vaqti, soniya
+class Harakat:
+    """Vaqt bo'yicha holat. Tushish usullari: 0 navbat bilan, 1 o'z o'qida buralib, 2 ag'darilib o'rtadan chetga, 3 g'ildirab chetdan o'rtaga."""
+    def __init__(self, l, davr, tin):
+        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); ora = min(.36, max(.11, 4.4 / harf)); t = .15; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy)
+        for q in range(max(j[3] for j in l.joy) + 1):
+            h = [i for i, j in enumerate(l.joy) if j[3] == q and j[2] == "harf"]; m = (len(h) - 1) / 2; tart = {0: range(len(h)), 1: range(len(h))}.get(l.tur) or sorted(range(len(h)), key=lambda i: (abs(i - m) if l.tur == 2 else -abs(i - m), i))
+            for k, i in enumerate(tart): self.bosh[h[i]] = t + k * ora; self.tomon[h[i]] = -1 if (i < m or (i == m and q % 2)) else 1
+            t += len(h) * ora
+            for i, j in enumerate(l.joy):
+                if j[3] == q and j[2] != "harf": t += .42 if j[2] == "tokcha" else .25; self.bosh[i] = t; t += .5
+        self.tola = max(self.bosh) + TUSH + .95; self.tolqin = self.tola if l.tur in (0, 3) else None; self.xs = [j[0] for j in l.joy]
+        if self.tolqin: self.tola += .75 + 1.0 + .1
+        self.jami = self.tola + davr + tin
+    def jism(self, i, t):
+        x, y, tur, _ = self.l.joy[i]; q = t - self.bosh[i]
+        if q < 0: return (x, 9e4, 0., 0., 0., 0.)  # navbati kelmagan: soyasi ham tushmaydi
+        p = min(1, max(0, q / TUSH)); b = q - TUSH; T = self.tomon[i]; ry = rx = rz = dy = 0.
+        if b < 0: dy = (840 - y) * (1 - p ** 1.9)
+        else:
+            for bal, v in ((30., .24), (7., .13)):
+                if b < v: dy = bal * 4 * (b / v) * (1 - b / v); break
+                b -= v
+        b = q - TUSH; s = math.exp(-6.5 * b) if 0 <= b < 1. else 0; r = 1 - p
+        if tur == "tokcha": rz = .16 * r + .012 * s * math.sin(b * 16)
+        elif tur == "emblema": e = min(1, max(0, q / (TUSH + .85))); ry = 4 * math.pi * (1 - e) ** 2.2; ry = 0 if e >= 1 else ry
+        else:
+            k = self.l.tur; rz = .035 * s * T * math.sin(b * 17)
+            if k == 0: rz += .42 * T * r; rx = .35 * r
+            elif k == 1: ry = 2 * math.pi * r ** 1.3
+            elif k == 2: rx = -2 * math.pi * r ** 1.1
+            else: rz += -2 * math.pi * T * r ** 1.1
+            if self.tolqin and t > self.tolqin:  # to'lqin: harflar birin-ketin o'z o'qida aylanib oladi
+                w = min(1, max(0, (t - self.tolqin - .75 * (x + 430) / 860) / 1.0)); w = w * w * w * (w * (6 * w - 15) + 10); ry = 2 * math.pi * w if 0 < w < 1 else 0.
+        return (x, y + dy, 0., ry, rx, rz)
+    def kadr(self, t, masshtab, nishon):
+        p = min(1, max(0, (t - self.tola) / self.davr)); s = p * p * p * (p * (6 * p - 15) + 10); e = .5 * s + .5 * (p - math.sin(2 * math.pi * p) / (2 * math.pi)); bur = 2 * math.pi * e; ust = math.sin(bur) ** 2
+        return [self.jism(i, t) for i in range(len(self.l.joy))], (bur if 0 < p < 1 else 0., .12 + .52 * ust, masshtab, nishon - 12 * ust)
 
 def kodla(W, H, fps, yol, crf, preset="veryfast"):
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                              "-c:v", "libx264", "-preset", preset, "-threads", "1", "-x264-params", "rc-lookahead=8:sync-lookahead=0:ref=2:bframes=2", "-crf", str(crf), "-an", "-movflags", "+faststart", str(yol)], stdin=subprocess.PIPE)
 
-def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=30, N=66, K=1.5, masshtab=.86, nishon=205, crf=17, tin=1.1):
-    """Logotip tepadan tushib, oldi, yoni, orqasi va ustini ko'rsatib aylanadi. Takror kadrlar diskdan olinadi."""
-    j = Jism(nom, soha, n, K); tozala(); f = kodla(W, H, fps, yol, crf); bor, kad = {}, np.empty((H, W, 3), np.uint8)
-    with tempfile.TemporaryFile() as d:
-        for i in range(uzunlik(fps, N, tin)):
-            p = holat(i / fps, fps, N, masshtab, nishon); q = tuple(round(v, 3) for v in p)
-            if q in bor: d.seek(bor[q] * kad.nbytes); b = d.read(kad.nbytes)
-            else: b = j.kadr(p, W, H, 1, kad).tobytes(); bor[q] = len(bor); d.seek(bor[q] * kad.nbytes); d.write(b)
-            f.stdin.write(b)
+def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=25, K=1.5, masshtab=.86, nishon=212, crf=17, davr=6.6, tin=1.2):
+    """Harflar navbat bilan tushib joylashadi, keyin logotip hamma tomonini ko'rsatib aylanadi."""
+    l = Logo(nom, soha, n, K); h = Harakat(l, davr, tin); s = Sahna(l, W, H); tozala(); f = kodla(W, H, fps, yol, crf); nishon += (l.bal - 430) * .45
+    for i in range(int(h.jami * fps)): f.stdin.write(s.chiz(*h.kadr(i / fps, masshtab, nishon)).tobytes())
     f.stdin.close(); assert f.wait() == 0
 
-def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 720, 540, 25, 44, .95, .80, 214, 20, .8)
+def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 640, 540, 24, .85, .82, 206, 20, 5.2, .8)
 
 def rasm(nom, soha, n, yol):
     """Shaffof fonli tiniq rasm (videoga qo'yish uchun)."""
-    im = Image.fromarray(Jism(nom, soha, n, 2.).kadr((0, 0, 0, 0, .0, 0, .97, 248), 1600, 900, 0), "RGBA"); im.crop(im.getbbox()).save(yol)
+    l = Logo(nom, soha, n, 2.); im = Image.fromarray(Sahna(l, 1600, 1100, 0).chiz([(x, y, 0, 0, 0, 0) for x, y, *_ in l.joy], (0, .0, .97, l.bal / 2)), "RGBA"); im.crop(im.getbbox()).save(yol)
 
 if __name__ == "__main__":  # alohida jarayon: xotira ish tugagach bo'shaydi
     amal, nom, soha, n, yol = sys.argv[1:6]

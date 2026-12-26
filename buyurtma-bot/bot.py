@@ -208,8 +208,8 @@ BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")], 
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
     h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
-    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Har biri tepadan tushib, hamma tomoni bilan aylanib ko‘rinadi.\n\n"
-        "Birinchisi 1-2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Harflari tepadan birin-ketin, har birida boshqacha tushadi, keyin logotip hamma tomoni bilan aylanadi.\n\n"
+        "Birinchisi taxminan 2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
     while True:
@@ -224,7 +224,7 @@ def rassom():
                     yol = Path(p) / "logotip.mp4"; b = time.time()
                     if not logo3d("variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
                     log.info("3D logotip: %.0f s", time.time() - b)
-                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=720, height=540, caption=f"{i + 1}-variant" + ("\n\nQaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi." if i == 2 else ""),
+                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant" + ("\n\nQaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi." if i == 2 else ""),
                        reply_markup=tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else [])))
                     db.set(f"lk:{chat}", f"{h['id']}:{bosh}:{i + 1}", ex=KUN)
         except Exception:

@@ -39,7 +39,7 @@ def kut(f,s=400):
         if f(): return time.time()-t
         time.sleep(.5)
     return None
-def rasm(c,n=1): k=len(out); return kut(lambda:sum(m=="sendAnimation" and str(p.get("chat_id"))==str(c) for m,p,_ in out[k:])>=n,90)
+def rasm(c,n=1): k=len(out); return kut(lambda:sum(m=="sendAnimation" and str(p.get("chat_id"))==str(c) for m,p,_ in out[k:])>=n,150)
 def rss(): return int(re.search(r"VmHWM:\s+(\d+)",open(f"/proc/{b.pid}/status").read())[1])//1024
 try:
     ok("soxta webhook rad etiladi",post({"message":{}},"x")==403)
@@ -64,7 +64,7 @@ try:
     def javob(i,**k): msg(7,reply_to_message={"message_id":i},**k)
     uz(); btn(5,"yasa"); btn(5,"yasa"); time.sleep(1); b.kill(); b.wait(); yoq(); b=bot(); print("    (bot yarim yoʻlda oʻchirib yoqildi)")
     t=kut(lambda:ega("logotip"),60); bu=ega("🆕"); ok("egasiga toʻliq buyurtma: nomi, soʻzi, logotipi",t and "&lt;Mehmonxona&gt;" in bu[-1][1]["text"] and "qishda sizni kutamiz" in bu[-1][1]["text"]); ok("buyurtma bir marta keldi",len(bu)==1); print("   ",ega("logotip")[-1][1]["fayl"])
-    ok("tiniq 3D animatsiya egasiga va mijozga keldi",kut(lambda:ega("3D logotip animatsiyasi") and last(5)[0]=="sendAnimation",90)); btn(5,"buyurtma"); ok("jarayonda yangisi boshlanmaydi","jarayonda" in last(5)[1]["text"])
+    ok("tiniq 3D animatsiya egasiga va mijozga keldi",kut(lambda:ega("3D logotip animatsiyasi") and last(5)[0]=="sendAnimation",200)); btn(5,"buyurtma"); ok("jarayonda yangisi boshlanmaydi","jarayonda" in last(5)[1]["text"])
     javob(bu[-1][2],document={"file_id":"KATTA","mime_type":"video/mp4","file_size":30_000_000}); ok("20 MB dan katta video egasiga aytiladi","20 MB" in last(7)[1]["text"])
     k=len(out); javob(bu[-1][2],document={"file_id":"VID","mime_type":"video/mp4","file_size":9}); t=kut(lambda:last(5)[0]=="sendVideo",90); ok(f"mijozga NAMUNA nusxasi keldi ({t and round(t)} s)",t); nam=last(5)[1]["fayl"]
     ok("asl video toʻlovsiz ketmadi",not any(m=="copyMessage" and p["chat_id"]==5 for m,p,_ in out[k:]))
