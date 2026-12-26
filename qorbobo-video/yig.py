@@ -17,7 +17,7 @@ KARTA = SOZ.get("logo"); l = L.Karta(Q / KARTA, 1.5) if KARTA else L.Logo(SOZ["n
 ENI = l.eni if KARTA else 2 * max(abs(x) for x, _, t, _ in l.joy if t == "harf") + 120; MS = .86 * min(1.42, max(1., 900 / ENI))  # qisqa nom kadrda kichik qolmaydi
 def uzunlik(f): return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout)
 # vaqtlar: T1 o'tish boshlanishi, TS Qorbobo gapira boshlashi, T2 qaytish boshlanishi, TB katta logotip aylanishi
-QOR = uzunlik(Q / "santa.mp4"); DT = 1.4; T1 = round(h.tola + .06, 2); TS = T1 + .95; T2 = TS + QOR - .44; TB = T2 + DT; JAMI = TB + h.jami - h.tola; N = int(JAMI * FPS)
+QOR = uzunlik(Q / "santa.mp4"); DT = 1.4; T1 = round(h.tola + .06, 2); TS = T1 + .95; T2 = TS + QOR - .44; TB = T2 + DT; JAMI = TB + h.jami - h.tola; N = int(JAMI * FPS); TEZ = int(min(4000, 146000 / JAMI - 170))  # Telegram bot 20 MB gacha oladi
 def sil(a, b, t): p = min(1, max(0, (t - a) / (b - a))); return p * p * p * (p * (6 * p - 15) + 10)
 
 # ---------- burchakdagi logotip ----------
@@ -68,7 +68,7 @@ def video(tanla=None):
     A = oqi(Q / "logo.mp4", "fps=25"); S = oqi(Q / "santa.mp4", f"fps=25,scale={W}:{H}:flags=lanczos,unsharp=5:5:0.35"); B = oqi(Q / "logo.mp4", "fps=25", h.tola); a = sn = b = None; chiq = []
     grad = (1 - SOZ.get("tepa", .28) * np.clip(1 - np.arange(H) / 460, 0, 1) ** 1.2).astype(F)[:, None, None]  # tepasi butun eni bo'ylab yengil quyuqroq: logotip o'qiladi, soya kerak emas
     f = None if tanla else subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "25", "-i", "-", "-i", str(Q / "mix.wav"), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-maxrate", "4M", "-bufsize", "8M", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(Q / "tayyor.mp4")], stdin=subprocess.PIPE)
+        "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-maxrate", f"{TEZ}k", "-bufsize", f"{TEZ}k", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(Q / "tayyor.mp4")], stdin=subprocess.PIPE)
     belgi = yozuv(SOZ["yozuv"]) if SOZ.get("yozuv") else None
     for i in range(N):
         T = i / FPS
