@@ -385,6 +385,14 @@ def ishchi():
             except Exception: log.exception("xabar ketmadi")
         finally: db.srem("ishlar", chat)
 
+def uygoq():
+    """Render bepul xizmatni 15 daqiqa so'rovsiz qolsa uxlatadi, uxlaganda Telegram 502 oladi. Shuning uchun bot o'z tashqi manziliga so'rov yuborib turadi."""
+    while True:
+        time.sleep(int(os.environ.get("UYGOQ") or 600))
+        try:
+            with urllib.request.urlopen(TASHQI + "/", timeout=60): pass
+        except Exception as xato: log.warning("uyg'oq tutish so'rovi o'tmadi: %s", type(xato).__name__)
+
 qulf = threading.Lock()
 class Kirish(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -415,6 +423,7 @@ def main():
     for chat in db.smembers("ishlar"): navbat.put(int(chat))  # qayta ishga tushganda yarim qolgan ishlar
     for chat in db.smembers("rasmlar"): rasmlar.put(int(chat))
     threading.Thread(target=ishchi, name="ishchi", daemon=True).start(); threading.Thread(target=rassom, name="rassom", daemon=True).start()
+    if TASHQI: threading.Thread(target=uygoq, name="uygoq", daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT") or 10000)), Kirish)
     manzil = os.environ.get("RENDER_EXTERNAL_URL")
     if TOKEN:
