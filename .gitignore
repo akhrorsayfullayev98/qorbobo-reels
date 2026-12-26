@@ -3,3 +3,4 @@
 !aktivlar/*.mp4
 __pycache__/
 !buyurtma-bot/*.mp4
+*.so

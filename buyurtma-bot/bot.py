@@ -10,7 +10,7 @@ Sozlamalar (muhit o'zgaruvchilari):
   REDIS_URL   buyurtmalar saqlanadigan joy
 Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
 """
-import hashlib, html, io, json, logging, os, queue, re, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+import hashlib, html, io, json, logging, os, queue, re, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
@@ -23,7 +23,8 @@ API = os.environ.get("TG_API", "https://api.telegram.org")
 NARX = int(os.environ.get("NARX") or 150000); KARTA = os.environ.get("KARTA", "").strip()
 SIR = hashlib.sha256(("webhook" + TOKEN).encode()).hexdigest()[:40]
 db = redis.from_url(os.environ.get("REDIS_URL", "redis://127.0.0.1:6379"), decode_responses=True)
-navbat, rasmlar = queue.Queue(), queue.Queue(); KUN = 86400
+navbat, rasmlar = queue.Queue(), queue.Queue(); ogir = threading.Lock()  # og'ir ishlar bittalab: server xotirasi 512 MB
+KUN = 86400
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s"); log = logging.getLogger("bot")
 MATN_KOP = 300
 JARAYON = ("egada", "yasalyapti", "kutish")  # buyurtma egasida yoki to'lov tekshirilyapti
@@ -184,33 +185,54 @@ def soha_sora(chat, h):
     h["q"] = "soha"; saqla(chat, h); t = [(v[0], f"soha:{k}") for k, v in chizma.SOHA.items()]
     yoz(chat, "Nomingizga mos logotip chizib beraman. Faoliyatingiz qaysi?\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*[t[i:i + 2] for i in range(0, len(t), 2)]))
 
-def logo3d(amal, nom, soha, n, yol):
-    subprocess.run(["nice", "-n", "15", sys.executable, str(BU / "logo3d.py"), amal, nom, soha or "boshqa", str(n), str(yol)], check=True, timeout=600)
+def logo3d(amal, nom, soha, n, yol, kerak=None):
+    """Logotipni alohida jarayonda chizadi. kerak() yolg'on bo'lib qolsa, to'xtatadi va False qaytaradi."""
+    while not ogir.acquire(timeout=1):
+        if kerak and not kerak(): return False
+    try: return _logo3d(amal, nom, soha, n, yol, kerak)
+    finally: ogir.release()
 
+def _logo3d(amal, nom, soha, n, yol, kerak):
+    p = subprocess.Popen(["nice", "-n", "15", sys.executable, str(BU / "logo3d.py"), amal, nom, soha or "boshqa", str(n), str(yol)], start_new_session=True)
+    bosh = time.time()
+    while p.poll() is None:
+        if time.time() - bosh > 1500 or (kerak and not kerak()):
+            os.killpg(p.pid, signal.SIGKILL); p.wait()
+            if kerak and not kerak(): return False
+            raise RuntimeError("logotip juda uzoq chizildi")
+        time.sleep(.5)
+    if p.returncode: raise RuntimeError("logotip chizilmadi")
+    return True
+
+BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")], [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]]
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
-    h.update(q="logo", bosh=bosh); saqla(chat, h); db.sadd("rasmlar", chat); rasmlar.put(chat)
-    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip chizyapman, yarim daqiqacha kuting...")
+    h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Har biri tepadan tushib, hamma tomoni bilan aylanib ko‘rinadi.\n\n"
+        "Birinchisi 1-2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
     while True:
-        chat = rasmlar.get(); h = ol(chat)
+        chat = rasmlar.get(); h = ol(chat); bosh = h.get("bosh", 0)
+        def kerak():  # mijoz tanlagan yoki boshqasiga o'tgan bo'lsa, chizish to'xtaydi
+            y = ol(chat); return y.get("q") == "logo" and all(y.get(k) == h.get(k) for k in ("id", "nom", "soha", "bosh"))
         try:
-            if h.get("q") != "logo" or not rasmlar.empty() and chat in list(rasmlar.queue): continue
-            bosh = h.get("bosh", 0)
-            with tempfile.TemporaryDirectory() as p:
-                yol = Path(p) / "logotiplar.png"; b = time.time(); logo3d("tanlov", h["nom"], h.get("soha"), bosh, yol); log.info("logotiplar chizildi: %.0f s", time.time() - b)
-                y = ol(chat)
-                if y.get("q") != "logo" or (y.get("nom"), y.get("soha"), y.get("bosh")) != (h["nom"], h.get("soha"), h.get("bosh")): continue  # mijoz boshqasiga o'tgan
-                tg("sendPhoto", fayl=("photo", yol), chat_id=chat, parse_mode="HTML",
-                   caption="Qaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>",
-                   reply_markup=tugma([(f"{i + 1}️⃣", f"belgi:{bosh + i}") for i in range(3)], [("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")],
-                                      [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]))
+            if not kerak() or chat in list(rasmlar.queue): continue
+            yozuv = (db.get(f"lk:{chat}") or "").rsplit(":", 1); tayyor = int(yozuv[1]) if yozuv[0] == f"{h.get('id')}:{bosh}" else 0
+            for i in range(tayyor, 3):  # qayta ishga tushganda yuborilganlari takrorlanmaydi
+                with tempfile.TemporaryDirectory() as p:
+                    yol = Path(p) / "logotip.mp4"; b = time.time()
+                    if not logo3d("variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
+                    log.info("3D logotip: %.0f s", time.time() - b)
+                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=720, height=540, caption=f"{i + 1}-variant" + ("\n\nQaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi." if i == 2 else ""),
+                       reply_markup=tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else [])))
+                    db.set(f"lk:{chat}", f"{h['id']}:{bosh}:{i + 1}", ex=KUN)
         except Exception:
             log.exception("logotip chizilmadi")
             try: yoz(chat, "Logotip chizishda nosozlik chiqdi.", tugma([("🔁 Qayta urinish", f"yana:{h.get('bosh', 0)}")], [("Logotipsiz davom etish", "logosiz")]))
             except Exception: log.exception("xabar ketmadi")
-        finally: db.srem("rasmlar", chat)
+        finally:
+            if chat not in list(rasmlar.queue): db.srem("rasmlar", chat)
 
 NAMUNA_MATN = "Assalomu alaykum, aziz mijozlar! Kirib kelayotgan 2027-yil bilan sizni chin dildan tabriklaymiz! Yangi yil xonadoningizga tinchlik, sog‘lik va baraka olib kelsin. Yangi yilingiz muborak bo‘lsin!"
 def matn_sora(chat): yoz(chat, f"<b>Qorbobo aytadigan so‘zni</b> yozing, {MATN_KOP} harfgacha. U so‘zingizni o‘zgartirmasdan aytadi. Masalan:\n\n<i>{NAMUNA_MATN}</i>",
@@ -268,10 +290,19 @@ def buyurtma_egaga(chat, h, p):
     if not EGA: raise RuntimeError("EGA_ID kiritilmagan")
     egaga(f"🆕 <b>Buyurtma: {x(h['nom'])}</b>" + (" (to‘langan)" if h.get("tolangan") else "") + f"\n\n<b>Qorbobo aytadigan so‘z:</b>\n<code>{x(h['matn'])}</code>\n\n"
           "Tayyor videoni <b>shu xabarga javob qilib</b>, fayl ko‘rinishida yuboring (20 MB gacha).", chat)
+    db.set(f"bk:{h.get('id')}", 1, ex=KUN)
     if h.get("logo"): logo = Path(p) / "logotip.png"; Image.open(io.BytesIO(yukla(tg("getFile", file_id=h["logo"])["file_path"]))).convert("RGBA").save(logo)
-    elif h.get("belgi") is not None: logo = Path(p) / "logotip.png"; logo3d("bitta", h["nom"], h.get("soha"), h["belgi"], logo)
+    elif h.get("belgi") is not None: logo = Path(p) / "logotip.png"; logo3d("rasm", h["nom"], h.get("soha"), h["belgi"], logo)
     else: return
     r = tg("sendDocument", fayl=("document", logo), chat_id=EGA, caption=f"{h['nom']}: logotip"); db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
+    if h.get("belgi") is None: return
+    try:  # tiniq 3D animatsiya: mijozga ham, egasiga ham. Chiqmasa ham buyurtma o'z kuchida qoladi
+        yol = Path(p) / "logotip-3d.mp4"; b = time.time(); kerak = lambda: ol(chat).get("id") == h.get("id")
+        if not logo3d("animatsiya", h["nom"], h.get("soha"), h["belgi"], yol, kerak): return
+        log.info("katta 3D logotip: %.0f s", time.time() - b)
+        r = tg("sendDocument", fayl=("document", yol), chat_id=EGA, disable_content_type_detection=True, caption=f"{h['nom']}: 3D logotip animatsiyasi"); db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
+        tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=1080, height=1080, caption="✨ Tanlagan logotipingiz, yuqori sifatda. Namuna videosi tayyor bo‘lgach, shu yerga yuboraman.")
+    except Exception: log.exception("katta logotip yuborilmadi")
 
 def ishchi():
     while True:
@@ -282,10 +313,14 @@ def ishchi():
                 if h.get("tur") == "toliq": h["tolangan"] = True
                 h.update(q="egada", tur="buyurtma"); saqla(chat, h)
             with tempfile.TemporaryDirectory() as p:
-                if h["tur"] == "buyurtma": buyurtma_egaga(chat, h, p); continue
+                if h["tur"] == "buyurtma":
+                    if db.get(f"bk:{h.get('id')}"): continue  # qayta ishga tushganda ikki marta bormaydi
+                    buyurtma_egaga(chat, h, p); continue
                 if h["tur"] == "namuna":
                     kir, chiq = Path(p) / "asl", Path(p) / "namuna.mp4"; kir.write_bytes(yukla(tg("getFile", file_id=h["video"])["file_path"]))
-                    b = time.time(); eni, boyi = video.namunala(kir, chiq, p); log.info("namuna tayyor: %.0f s", time.time() - b)
+                    b = time.time()
+                    with ogir: eni, boyi = video.namunala(kir, chiq, p)
+                    log.info("namuna tayyor: %.0f s", time.time() - b)
                     h["q"] = "korib"; saqla(chat, h)  # tugma videodan keyin darhol bosilishi mumkin
                     tg("sendVideo", fayl=("video", chiq), chat_id=chat, caption="Namuna tayyor! Yakuniy videoda NAMUNA yozuvi bo‘lmaydi, sifati ham yuqori.",
                        supports_streaming=True, width=eni, height=boyi, reply_markup=KORIB)

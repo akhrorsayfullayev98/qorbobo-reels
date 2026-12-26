@@ -15,4 +15,6 @@ Render'da Environment bo'limiga kiritiladi (hech qachon faylga yozmang):
 - `KARTA`: ixtiyoriy, to'lov ma'lumoti
 - `NARX`: ixtiyoriy, standart 150000
 
+3D logotip: `gcc -O3 -ffast-math -funroll-loops -shared -fPIC -o chizuvchi.so logo3d.c -lm`, keyin `python3 logo3d.py animatsiya "Nomi" kafe 0 chiqish.mp4`.
+
 Sinov: `python3 test/sinov.py` (redis-server va ffmpeg kerak).
