@@ -223,6 +223,7 @@ def tozala():
     except OSError: pass
 
 # ---------- harakat ----------
+EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
 TUSH = .78  # bitta harfning tushish vaqti, soniya
 class Harakat:
     """Vaqt bo'yicha holat. Tushish usullari: 0 navbat bilan, 1 o'z o'qida buralib, 2 ag'darilib o'rtadan chetga, 3 g'ildirab chetdan o'rtaga."""
@@ -248,7 +249,7 @@ class Harakat:
                 b -= v
         b = q - TUSH; s = math.exp(-6.5 * b) if 0 <= b < 1. else 0; r = 1 - p
         if tur == "tokcha": rz = .16 * r + .012 * s * math.sin(b * 16)
-        elif tur == "emblema": e = min(1, max(0, q / (TUSH + .85))); ry = 4 * math.pi * (1 - e) ** 2.2; ry = 0 if e >= 1 else ry
+        elif tur == "emblema": e = min(1, max(0, q / (TUSH + .85))); ry = -4 * math.pi * (1 - e) ** 2.2 + EMB_TEZ * (t - self.jami)  # tez aylanib tushadi, keyin to'xtamay sekin aylanadi, oxirgi kadrda oldi bilan turadi
         else:
             k = self.l.tur; rz = .035 * s * T * math.sin(b * 17)
             if k == 0: rz += .42 * T * r; rx = .35 * r
@@ -260,19 +261,21 @@ class Harakat:
         return (x, y + dy, 0., ry, rx, rz)
     def kadr(self, t, masshtab, nishon):
         p = min(1, max(0, (t - self.tola) / self.davr)); s = p * p * p * (p * (6 * p - 15) + 10); e = .5 * s + .5 * (p - math.sin(2 * math.pi * p) / (2 * math.pi)); bur = 2 * math.pi * e; ust = math.sin(bur) ** 2
-        return [self.jism(i, t) for i in range(len(self.l.joy))], (bur if 0 < p < 1 else 0., .12 + .52 * ust, masshtab, nishon - 12 * ust)
+        bur = bur if 0 < p < 1 else 0.; h = [self.jism(i, t) for i in range(len(self.l.joy))]
+        h[-1] = (*h[-1][:3], h[-1][3] - bur, *h[-1][4:])  # emblema logotip burilishiga qo'shilmaydi, bir xil sekin tezlikda aylanadi
+        return h, (bur, .12 + .52 * ust, masshtab, nishon - 12 * ust)
 
 def kodla(W, H, fps, yol, crf, preset="veryfast"):
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                              "-c:v", "libx264", "-preset", preset, "-threads", "1", "-x264-params", "rc-lookahead=8:sync-lookahead=0:ref=2:bframes=2", "-crf", str(crf), "-an", "-movflags", "+faststart", str(yol)], stdin=subprocess.PIPE)
 
-def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=25, K=1.5, masshtab=.86, nishon=212, crf=17, davr=6.6, tin=1.2):
+def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=25, K=1.5, masshtab=.86, nishon=212, crf=17, davr=6.6, tin=3.):
     """Harflar navbat bilan tushib joylashadi, keyin logotip hamma tomonini ko'rsatib aylanadi."""
     l = Logo(nom, soha, n, K); h = Harakat(l, davr, tin); s = Sahna(l, W, H); tozala(); f = kodla(W, H, fps, yol, crf); nishon += (l.bal - 430) * .45
     for i in range(int(h.jami * fps)): f.stdin.write(s.chiz(*h.kadr(i / fps, masshtab, nishon)).tobytes())
     f.stdin.close(); assert f.wait() == 0
 
-def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 640, 540, 24, .85, .82, 206, 20, 5.2, .8)
+def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 640, 540, 24, .85, .82, 206, 20, 5.2, 2.4)
 
 def rasm(nom, soha, n, yol):
     """Shaffof fonli tiniq rasm (videoga qo'yish uchun)."""
