@@ -90,7 +90,8 @@ try:
     ok("agentga toʻliq buyurtma",a["matn"]=="Salom 2027!" and a["oz_logotipi"] and not a["sinov"] and "/agent/8/" in a["manzil"]); ok("agent logotipni oladi",so(a["manzil"]+"/logo")==(200,open("/tmp/logo.png","rb").read()))
     ok("notoʻgʻri kalit rad etiladi",so(a["manzil"][:-3]+"abc",b"x")[0]==403 and so(a["manzil"][:-3]+"abc/logo")[0]==403); ok("mp4 boʻlmasa rad etiladi",so(a["manzil"],b"salom dunyo")[0]==415)
     so(a["manzil"]+"/xabar","limit tugadi".encode()); ok("agent egasiga xabar yozadi","limit tugadi" in ega("🤖 Agent,")[-1][1]["text"])
-    n1=len(ag()); so("http://127.0.0.1:8903/agent"); time.sleep(1); ok("ochiq buyurtma soʻrov boʻyicha qayta yoziladi",any(q["id"]==a["id"] for q in ag()[n1:]))
+    so(a["manzil"]+"/belgi","video 123".encode())
+    n1=len(ag()); so("http://127.0.0.1:8903/agent"); time.sleep(1); ok("ochiq buyurtma soʻrov boʻyicha qayta yoziladi",any(q["id"]==a["id"] and q["belgi"].endswith("video 123") and q["aytilgan"].endswith("limit tugadi") for q in ag()[n1:]))
     ok("agent videosi qabul qilindi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())==(200,b"ok")); ok("mijozga NAMUNA nusxasi oʻzi ketdi",kut(lambda:last(8)[0]=="sendVideo",60)); ok("egasiga asl nusxasi keldi",ega("Agent tayyorladi"))
     btn(8,"tuzat"); msg(8,"Musiqa boshqa boʻlsin"); a2=ag()[-1]; ok("oʻzgartirish ham agentga boradi",a2["tur"]=="ozgartirish" and "Musiqa" in a2["istak"]); so(a2["manzil"],open("/tmp/asl.mp4","rb").read()); time.sleep(4); btn(8,"maqul"); ok("toʻlovdan oldin qayta yuklab boʻlmaydi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())[0]==409)
     # eski tartibda toʻlangan, videosiz qolgan buyurtma egasiga «toʻlangan» deb boradi
