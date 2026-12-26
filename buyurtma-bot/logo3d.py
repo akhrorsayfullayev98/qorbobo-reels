@@ -224,6 +224,7 @@ def tozala():
 
 # ---------- harakat ----------
 EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
+EMB_SEK = 4.
 TUSH = .78  # bitta harfning tushish vaqti, soniya
 class Harakat:
     """Vaqt bo'yicha holat. Tushish usullari: 0 navbat bilan, 1 o'z o'qida buralib, 2 ag'darilib o'rtadan chetga, 3 g'ildirab chetdan o'rtaga."""
@@ -249,7 +250,8 @@ class Harakat:
                 b -= v
         b = q - TUSH; s = math.exp(-6.5 * b) if 0 <= b < 1. else 0; r = 1 - p
         if tur == "tokcha": rz = .16 * r + .012 * s * math.sin(b * 16)
-        elif tur == "emblema": e = min(1, max(0, q / (TUSH + .85))); ry = -4 * math.pi * (1 - e) ** 2.2 + EMB_TEZ * (t - self.jami)  # tez aylanib tushadi, keyin to'xtamay sekin aylanadi, oxirgi kadrda oldi bilan turadi
+        elif tur == "emblema":  # tushayotganda sal tezroq, qo'ngach 4 soniya davomida bilinmay sekinlashadi; oxirgi kadrda oldi bilan turadi
+            c = max(0., min(1., b / EMB_SEK)); qosh = min(q, TUSH) + EMB_SEK * (c / 2 + math.sin(math.pi * c) / (2 * math.pi)); ry = EMB_TEZ * (t - self.jami + .9 * (qosh - TUSH - EMB_SEK / 2))
         else:
             k = self.l.tur; rz = .035 * s * T * math.sin(b * 17)
             if k == 0: rz += .42 * T * r; rx = .35 * r
