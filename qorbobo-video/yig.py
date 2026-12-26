@@ -14,13 +14,14 @@ import logo3d as L
 F = np.float32; W, H, FPS = 1080, 1920, 25; Q = Path(os.environ.get("ISH", ".")); SOZ = json.loads((Q / "sozlama.json").read_text())
 L.TUSH = .95; L.Harakat.yuqori = 1270; MS, NIS = .86, 140
 l = L.Logo(SOZ["nom"], SOZ["soha"], SOZ["variant"], 1.5); h = L.Harakat(l, 6.2, 2.2); E = len(l.joy) - 1; joy = [(x, y, 0., 0., 0., 0.) for x, y, *_ in l.joy]
+ENI = 2 * max(abs(x) for x, _, t, _ in l.joy if t == "harf") + 120; MS = .86 * min(1.42, max(1., 900 / ENI))  # qisqa nom kadrda kichik qolmaydi
 def uzunlik(f): return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout)
 # vaqtlar: T1 o'tish boshlanishi, TS Qorbobo gapira boshlashi, T2 qaytish boshlanishi, TB katta logotip aylanishi
 QOR = uzunlik(Q / "santa.mp4"); DT = 1.4; T1 = round(h.tola + .06, 2); TS = T1 + .95; T2 = TS + QOR - .44; TB = T2 + DT; JAMI = TB + h.jami - h.tola; N = int(JAMI * FPS)
 def sil(a, b, t): p = min(1, max(0, (t - a) / (b - a))); return p * p * p * (p * (6 * p - 15) + 10)
 
 # ---------- burchakdagi logotip ----------
-VW, VH = 1200, 1000; sah = L.Sahna(l, VW, VH, 0); KICHIK, KX, KY = .32, 900, 142
+VW, VH = 1200, 1320; sah = L.Sahna(l, VW, VH, 0); KX, KY = 900, 142; KICHIK = min(.32 * .86 / MS * min(1.2, MS / .86), 178 / (l.bal * MS * W / 900))  # burchakda bo'yi 178 pikseldan oshmaydi
 e0, e1 = h.jism(E, T1)[3], h.jism(E, h.tola)[3]; w0 = L.EMB_TEZ * 1.15; d = (e1 - e0 - w0 * (TB - T1)) % math.pi; WE = w0 + (d - math.pi if d > math.pi / 2 else d) / (TB - T1)  # emblema uzluksiz aylanadi
 def burilish(T):
     """Butun son marta to'liq aylanadi, boshi va oxiri silliq."""
@@ -56,6 +57,11 @@ def otish(A, B, p, teskari):
     return 255 - (255 - np.clip(kad, 0, 255)) * (1 - np.clip(nur / 255, 0, 1))
 
 # ---------- yig'ish ----------
+def yozuv(matn):
+    """sozlama.json dagi "yozuv": pastdagi kichik belgi, masalan sinov videosi uchun."""
+    from PIL import Image, ImageDraw, ImageFont
+    f = ImageFont.truetype(str(L.SH / "Montserrat.ttf"), 34); f.set_variation_by_axes([700]); a, b, c, d = f.getbbox(matn); im = Image.new("RGBA", (c - a + 56, 66)); g = ImageDraw.Draw(im)
+    g.rounded_rectangle((0, 0, im.width - 1, 65), 33, fill=(14, 22, 44, 165)); g.text((28 - a, 33), matn, font=f, fill=(255, 255, 255, 235), anchor="lm"); r = np.asarray(im, F) / 255; r[..., :3] *= r[..., 3:]; return r
 def oqi(f, vf, ss=0): return subprocess.Popen(["ffmpeg", "-v", "error", "-ss", str(ss), "-i", str(f), "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, bufsize=W * H * 3)
 def ol(p, oldingi): b = p.stdout.read(W * H * 3); return np.frombuffer(b, np.uint8).reshape(H, W, 3).astype(F) if len(b) == W * H * 3 else oldingi
 def video(tanla=None):
@@ -63,6 +69,7 @@ def video(tanla=None):
     grad = (1 - SOZ.get("tepa", .28) * np.clip(1 - np.arange(H) / 460, 0, 1) ** 1.2).astype(F)[:, None, None]  # tepasi butun eni bo'ylab yengil quyuqroq: logotip o'qiladi, soya kerak emas
     f = None if tanla else subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "25", "-i", "-", "-i", str(Q / "mix.wav"), "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-maxrate", "4M", "-bufsize", "8M", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(Q / "tayyor.mp4")], stdin=subprocess.PIPE)
+    belgi = yozuv(SOZ["yozuv"]) if SOZ.get("yozuv") else None
     for i in range(N):
         T = i / FPS
         if T < T1 + .44: a = ol(A, a)
@@ -78,6 +85,7 @@ def video(tanla=None):
                 p = (T - T1) / DT; k = cv2.warpAffine(k, cv2.getRotationMatrix2D((W / 2, H * .4), 0, 1 + .05 * (1 - sil(0, 1, p))), (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE); q = sil(0, .2, p); k = otish(a * (1 - q) + bosh * q, k, p, 0)
             elif T >= T2: p = (T - T2) / DT; q = sil(.84, 1, p); k = otish(k, bosh * (1 - q) + ohir() * q if q else bosh, p, 1)
             im, x, y = logo(T); qoy(k, im, x, y)
+        if belgi is not None: k = k.copy(); qoy(k, belgi, (W - belgi.shape[1]) // 2, H - 212)
         o = np.clip(k + .5, 0, 255).astype(np.uint8)
         if tanla: chiq.append(o)
         else: f.stdin.write(o.tobytes())
