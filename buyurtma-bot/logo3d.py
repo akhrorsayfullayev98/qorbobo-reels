@@ -227,6 +227,7 @@ EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
 EMB_SEK = 4.
 TUSH = .78  # bitta harfning tushish vaqti, soniya
 class Harakat:
+    yuqori = 840  # tushish boshlanadigan balandlik; tik kadrda kattaroq kerak
     """Vaqt bo'yicha holat. Tushish usullari: 0 navbat bilan, 1 o'z o'qida buralib, 2 ag'darilib o'rtadan chetga, 3 g'ildirab chetdan o'rtaga."""
     def __init__(self, l, davr, tin):
         self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); ora = min(.36, max(.11, 4.4 / harf)); t = .15; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy)
@@ -243,7 +244,7 @@ class Harakat:
         x, y, tur, _ = self.l.joy[i]; q = t - self.bosh[i]
         if q < 0: return (x, 9e4, 0., 0., 0., 0.)  # navbati kelmagan: soyasi ham tushmaydi
         p = min(1, max(0, q / TUSH)); b = q - TUSH; T = self.tomon[i]; ry = rx = rz = dy = 0.
-        if b < 0: dy = (840 - y) * (1 - p ** 1.9)
+        if b < 0: dy = (self.yuqori - y) * (1 - p ** 1.9)
         else:
             for bal, v in ((30., .24), (7., .13)):
                 if b < v: dy = bal * 4 * (b / v) * (1 - b / v); break
