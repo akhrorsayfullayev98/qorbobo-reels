@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "buyurtma-bot"))
 import logo3d as L
 F = np.float32; W, H, FPS = 1080, 1920, 25; Q = Path(os.environ.get("ISH", ".")); SOZ = json.loads((Q / "sozlama.json").read_text())
 L.TUSH = .95; L.Harakat.yuqori = 1270; MS, NIS = .86, 140
-l = L.Logo(SOZ["nom"], SOZ["soha"], SOZ["variant"], 1.5); h = L.Harakat(l, 6.2, 2.2); E = len(l.joy) - 1; joy = [(x, y, 0., 0., 0., 0.) for x, y, *_ in l.joy]
-ENI = 2 * max(abs(x) for x, _, t, _ in l.joy if t == "harf") + 120; MS = .86 * min(1.42, max(1., 900 / ENI))  # qisqa nom kadrda kichik qolmaydi
+KARTA = SOZ.get("logo"); l = L.Karta(Q / KARTA, 1.5) if KARTA else L.Logo(SOZ["nom"], SOZ["soha"], SOZ["variant"], 1.5); h = L.Harakat(l, 6.2, 2.2); E = len(l.joy) - 1; joy = [(x, y, 0., 0., 0., 0.) for x, y, *_ in l.joy]
+ENI = l.eni if KARTA else 2 * max(abs(x) for x, _, t, _ in l.joy if t == "harf") + 120; MS = .86 * min(1.42, max(1., 900 / ENI))  # qisqa nom kadrda kichik qolmaydi
 def uzunlik(f): return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(f)], capture_output=True, text=True).stdout)
 # vaqtlar: T1 o'tish boshlanishi, TS Qorbobo gapira boshlashi, T2 qaytish boshlanishi, TB katta logotip aylanishi
 QOR = uzunlik(Q / "santa.mp4"); DT = 1.4; T1 = round(h.tola + .06, 2); TS = T1 + .95; T2 = TS + QOR - .44; TB = T2 + DT; JAMI = TB + h.jami - h.tola; N = int(JAMI * FPS)

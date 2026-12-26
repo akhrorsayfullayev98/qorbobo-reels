@@ -209,6 +209,24 @@ class Logo:
         mat = [self.mt("xrom" if s["hosh"] == "*" else s["hosh"])] + [(0, 0, 0)] * 3 + [self.yal(s["med"]), self.mt(mb) if mb else (0, 0, .8), (0, 0, 0), self.yolak()]
         past = np.nonzero(M.max(1) > .5)[0][-1]; return Jism(z, EV(0, 2), id_, alb, mat, K, em, -1, (.16, .16), (S - 1 - past) / K)
 
+class Karta:
+    """Mijozning o'z logotipi: xrom hoshiyali, ikki tomoni ham o'qiladigan qalin lavha. Rasm qayta chizilmaydi, o'zi qo'yiladi."""
+    def __init__(self, yol, K=1., eni=860, boyi=600):
+        im = Image.open(yol); im.seek(0); im = im.convert("RGBA"); a = np.asarray(im); al = a[..., 3]; shaffof = (al < 40).mean() > .02
+        if shaffof: y, x = np.nonzero(al > 20)
+        chet = np.concatenate([a[0, :, :3], a[-1, :, :3], a[:, 0, :3], a[:, -1, :3]]).astype(F32); fon = np.median(chet, 0); bir = np.abs(chet - fon).max(1).mean() < 14
+        if shaffof: fon = np.array([250, 250, 250] if a[al > 128][:, :3].mean() < 190 else [18, 26, 48], F32)  # och logotip to'q lavhada ko'rinadi
+        elif bir: y, x = np.nonzero(np.abs(a[..., :3].astype(F32) - fon).max(2) > 24)
+        if (shaffof or bir) and len(x): im = im.crop((x.min(), y.min(), x.max() + 1, y.max() + 1)); chek = .1  # bo'sh chetlari qirqiladi, lavhada tekis hoshiya qoladi
+        else: chek = 0.
+        w, h = im.size; nis = max(.55, min(3.2, (w + 2 * chek * max(w, h) * .8) / (h + 2 * chek * max(w, h) * .8))); e = min(eni, boyi * nis); b = e / nis; g, hs = 8, 15
+        S = lambda v: int(round(v * K)); H_, W_ = S(b + 2 * g), S(e + 2 * g); r = min(e, b) * .13; ch = lambda k, i, rr: shakl(lambda d: d.rounded_rectangle(((g + i) * K * k, (g + i) * K * k, (e + g - i) * K * k - 1, (b + g - i) * K * k - 1), rr * K * k, fill=255), H_ * k, W_ * k)
+        J, Ic = ch(1, 0, r), ch(1, hs, max(4, r - hs)); z = 26 + bort(J, 8 * K, 10); z = np.where(Ic > .5, 30 - bort(Ic, 4 * K, 4), z)
+        ew, eh = e - 2 * hs, b - 2 * hs; m = min(ew * (1 - chek * 1.2) / w, eh * (1 - chek * 1.2) / h) if chek else max(ew / w, eh / h); q = np.asarray(im.resize((max(1, S(w * m)), max(1, S(h * m))), Image.LANCZOS), F32); lav = np.empty((H_, W_, 3), F32); lav[:] = fon
+        oy, ox = (H_ - q.shape[0]) // 2, (W_ - q.shape[1]) // 2; y0, x0, y1, x1 = max(0, oy), max(0, ox), min(H_, oy + q.shape[0]), min(W_, ox + q.shape[1]); q = q[y0 - oy:y1 - oy, x0 - ox:x1 - ox]; lav[y0:y1, x0:x1] = lav[y0:y1, x0:x1] * (1 - q[..., 3:] / 255) + q[..., :3] * q[..., 3:] / 255
+        id_ = np.where(Ic > .5, 1, 0); em = np.where(Ic[..., None] > .5, lav * .5, 0).clip(0, 255).astype(np.uint8); alb = np.where(Ic[..., None] > .5, lav * .5, 255)  # yarmi o'z nuri: ranglari buzilmaydi
+        self.K, self.tur, self.bal = K, 1, b; self.jism = [Jism(z, ch(2, 0, r), id_, alb, [(1, RAMPA["xrom"], 1), (0, 0, .35)] + [(0, 0, 0)] * 5 + [(.92, .93, .95)], K, np.ascontiguousarray(em), -1, (.05, .08), g)]; self.joy = [(0., 0., "emblema", 0)]; self.eni = e
+
 class Sahna:
     def __init__(self, logo, W, H, fon=1):
         self.l, self.W, self.H, self.kad = logo, W, H, np.zeros((H, W, 3 if fon else 4), np.uint8); self.s = ctypes.c_void_p(C.sahna_och(W, H, fon))
@@ -225,12 +243,13 @@ def tozala():
 # ---------- harakat ----------
 EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
 EMB_SEK = 4.
+KARTA_KOR = 3.5  # mijoz lavhasi o'tishdan oldin ko'rinib turadigan vaqt, soniya
 TUSH = .78  # bitta harfning tushish vaqti, soniya
 class Harakat:
     yuqori = 840  # tushish boshlanadigan balandlik; tik kadrda kattaroq kerak
     """Vaqt bo'yicha holat. Tushish usullari: 0 navbat bilan, 1 o'z o'qida buralib, 2 ag'darilib o'rtadan chetga, 3 g'ildirab chetdan o'rtaga."""
     def __init__(self, l, davr, tin):
-        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); ora = min(.36, max(.11, 4.4 / harf)); t = .15; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy)
+        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); ora = min(.36, max(.11, 4.4 / max(1, harf))); t = .15; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy)
         for q in range(max(j[3] for j in l.joy) + 1):
             h = [i for i, j in enumerate(l.joy) if j[3] == q and j[2] == "harf"]; m = (len(h) - 1) / 2; tart = {0: range(len(h)), 1: range(len(h))}.get(l.tur) or sorted(range(len(h)), key=lambda i: (abs(i - m) if l.tur == 2 else -abs(i - m), i))
             for k, i in enumerate(tart): self.bosh[h[i]] = t + k * ora; self.tomon[h[i]] = -1 if (i < m or (i == m and q % 2)) else 1
@@ -239,6 +258,7 @@ class Harakat:
                 if j[3] == q and j[2] != "harf": t += .42 if j[2] == "tokcha" else .25; self.bosh[i] = t; t += .5
         self.tola = max(self.bosh) + TUSH + .95; self.tolqin = self.tola if l.tur in (0, 3) else None; self.xs = [j[0] for j in l.joy]
         if self.tolqin: self.tola += .75 + 1.0 + .1
+        if not harf: self.tola = self.bosh[0] + TUSH + KARTA_KOR  # yakka lavha yarim aylanib, ikki tomonini ko'rsatib ulguradi
         self.jami = self.tola + davr + tin
     def jism(self, i, t):
         x, y, tur, _ = self.l.joy[i]; q = t - self.bosh[i]

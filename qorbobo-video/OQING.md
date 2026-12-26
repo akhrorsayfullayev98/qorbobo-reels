@@ -1,7 +1,7 @@
 # Qorbobo tabrik videosini yig'ish
 
 Bitta ish papkasi (`ISH`) ichida bo'lishi kerak:
-- `sozlama.json`: `{"nom": "Kompaniya nomi", "soha": "kafe", "variant": 4}` (soha va variant botdagi logotip bilan bir xil; `tepa`: yuqori qismning quyuqligi, standart 0.28; `yozuv`: pastdagi kichik belgi, masalan `SINOV`)
+- `sozlama.json`: `{"nom": "Kompaniya nomi", "soha": "kafe", "variant": 4}` (soha va variant botdagi logotip bilan bir xil; `tepa`: yuqori qismning quyuqligi, standart 0.28; `yozuv`: pastdagi kichik belgi, masalan `SINOV`). Mijozning o'z logotipi bo'lsa: `"logo": "mijoz.png"` (rasm shu papkada), `variant` kerak emas
 - `santa.mp4`: Qorbobo gapirgan video (tik, 9:16), `ovoz.mp3`: shu gapning ovozi
 - `musiqa1.wav`, `musiqa2.wav`, `thud.mp3`, `uchqun.mp3`: musiqa va effektlar
 
