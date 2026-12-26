@@ -10,7 +10,7 @@ Sozlamalar (muhit o'zgaruvchilari):
   REDIS_URL   buyurtmalar saqlanadigan joy
 Tashqi manzil RENDER_EXTERNAL_URL dan olinadi.
 """
-import hashlib, html, io, json, logging, os, queue, re, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
+import hashlib, hmac, html, io, json, logging, os, queue, re, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
@@ -59,6 +59,41 @@ def tg(usul, fayl=None, **p):
             if tanaffus is None or not sabrli: raise RuntimeError(f"{usul}: javob kelmadi ({type(x).__name__})") from None
             sabab = type(x).__name__
         log.info("%s: %s, %s-urinishdan keyin %s s kutiladi", usul, sabab, urinish, tanaffus); time.sleep(tanaffus)
+
+# ---------- agent: buyurtmani o'zi oladi, tayyor videoni o'zi yuklaydi ----------
+TASHQI = os.environ.get("RENDER_EXTERNAL_URL", "")
+def kalit(chat, bid): return hashlib.sha256(f"agent{SIR}:{chat}:{bid}".encode()).hexdigest()[:40]
+def agentga(chat, h):
+    """Ochiq buyurtmani jurnalga yozadi (jurnalni faqat Render egasi ko'radi). «manzil» shu bitta buyurtma uchun: video va logotip shu yerdan."""
+    log.info("AGENT %s", json.dumps({"id": h["id"], "tur": "ozgartirish" if h.get("istak") else "buyurtma", "sinov": chat == EGA, "nom": h["nom"], "soha": h.get("soha") or "boshqa", "variant": h.get("belgi"), "oz_logotipi": bool(h.get("logo")),
+                                     "matn": h["matn"], "istak": h.get("istak", ""), "tolangan": bool(h.get("tolangan")), "manzil": f"{TASHQI}/agent/{chat}/{h['id']}/{kalit(chat, h['id'])}"}, ensure_ascii=False))
+_ochiq = [0.]
+def ochiqlar(majbur=False):
+    if not majbur and time.time() - _ochiq[0] < 30: return
+    _ochiq[0] = time.time(); n = 0
+    for k in db.keys("h:*"):
+        h = ol(k[2:])
+        if h.get("q") == "egada" and h.get("id") and h.get("matn"): agentga(int(k[2:]), h); n += 1
+    log.info("AGENT ochiq buyurtmalar: %s", n)
+
+def agent_sorovi(yol, tana=None):
+    """/agent/CHAT/ID/KALIT[/logo|/xabar] -> (kod, tur, javob)"""
+    b = yol.strip("/").split("/"); amal = b[4] if len(b) == 5 else ""
+    if len(b) not in (4, 5) or not b[1].lstrip("-").isdigit() or not hmac.compare_digest(b[3], kalit(b[1], b[2])): return 403, "text/plain", b"yo'q"
+    chat = int(b[1]); h = ol(chat)
+    if h.get("id") != b[2]: return 410, "text/plain", "buyurtma yopilgan".encode()
+    if tana is None:
+        if amal == "logo": return (200, "application/octet-stream", yukla(tg("getFile", file_id=h["logo"])["file_path"])) if h.get("logo") else (404, "text/plain", b"logo yo'q")
+        return 200, "application/json", json.dumps({"holat": h.get("q")}).encode()
+    if amal == "xabar":
+        egaga(f"🤖 Agent, <b>{x(h.get('nom'))}</b>: {x(tana.decode(errors='replace')[:900])}", chat); return 200, "text/plain", b"ok"
+    if h.get("q") not in ("egada", "tuzat", "korib"): return 409, "text/plain", f"holat: {h.get('q')}".encode()
+    if tana[4:8] != b"ftyp" or len(tana) > 20_000_000: return 415, "text/plain", "20 MB gacha mp4 kerak".encode()
+    with tempfile.TemporaryDirectory() as p:
+        f = Path(p) / "qorbobo-video.mp4"; f.write_bytes(tana); del tana
+        r = tg("sendDocument", fayl=("document", f), chat_id=EGA, disable_content_type_detection=True, caption=f"🤖 Agent tayyorladi: {h['nom']}")
+    db.set(f"j:{r['message_id']}", chat, ex=30 * KUN); h = ol(chat); h.pop("istak", None); saqla(chat, h)
+    ok = egasi_videosi(r, videosi(r), chat); log.info("AGENT video qabul qilindi: %s", b[2]); return (200, "text/plain", b"ok") if ok else (409, "text/plain", b"holat o'zgargan")
 
 def yukla(yol):
     for tanaffus in (2, 5, 10, 20, 40, None):
@@ -177,8 +212,8 @@ def xabar(m):
         h["matn"] = matn; return tasdiq(chat, h)
     if q == "tuzat":
         if not matn: return yoz(chat, "Nimani o‘zgartirish kerakligini matn qilib yozing.")
-        egaga(f"✏️ <b>{x(h['nom'])}</b> videoga o‘zgartirish so‘radi:\n\n{x(matn)}\n\nYangi videoni shu xabarga javob qilib, fayl ko‘rinishida yuboring.", chat)
-        h["q"] = "egada"; saqla(chat, h); return yoz(chat, "Axrorga yetkazdim. Yangilangan namunani shu yerga yuboraman.")
+        egaga(f"✏️ <b>{x(h['nom'])}</b> videoga o‘zgartirish so‘radi:\n\n{x(matn)}\n\n🤖 Agent tuzatishga harakat qiladi. O‘zingiz ham yangi videoni shu xabarga javob qilib yuborishingiz mumkin.", chat)
+        h.update(q="egada", istak=matn[:600]); saqla(chat, h); agentga(chat, h); return yoz(chat, "Axrorga yetkazdim. Yangilangan namunani shu yerga yuboraman.")
     if q == "chek" and (m.get("photo") or m.get("document")):
         h["q"] = "kutish"; saqla(chat, h)
         egaga(f"🧾 <b>{x(h['nom'])}</b> chek yubordi ({PUL}).\n<b>Bank ilovangizda pul tushganini tekshiring</b>, chek soxta bo‘lishi mumkin.", chat,
@@ -295,8 +330,9 @@ def qadam(chat, h):
 def buyurtma_egaga(chat, h, p):
     """Egasiga to'liq buyurtma: nomi, Qorbobo aytadigan so'z va logotip rasmi."""
     if not EGA: raise RuntimeError("EGA_ID kiritilmagan")
+    agentga(chat, h)
     egaga(f"🆕 <b>Buyurtma: {x(h['nom'])}</b>" + (" (to‘langan)" if h.get("tolangan") else "") + f"\n\n<b>Qorbobo aytadigan so‘z:</b>\n<code>{x(h['matn'])}</code>\n\n"
-          "Tayyor videoni <b>shu xabarga javob qilib</b>, fayl ko‘rinishida yuboring (20 MB gacha).", chat)
+          "🤖 Videoni agent o‘zi tayyorlab, mijozga yuboradi. Istasangiz, o‘zingiz ham <b>shu xabarga javob qilib</b> video yuborishingiz mumkin (20 MB gacha).", chat)
     db.set(f"bk:{h.get('id')}", 1, ex=KUN)
     if h.get("logo"): logo = Path(p) / "logotip.png"; Image.open(io.BytesIO(yukla(tg("getFile", file_id=h["logo"])["file_path"]))).convert("RGBA").save(logo)
     elif h.get("belgi") is not None: logo = Path(p) / "logotip.png"; logo3d("rasm", h["nom"], h.get("soha"), h["belgi"], logo)
@@ -349,9 +385,19 @@ def ishchi():
 qulf = threading.Lock()
 class Kirish(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
-    def javob(self, kod): self.send_response(kod); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
-    def do_GET(self): self.javob(200)
+    def javob(self, kod, tur="text/plain", tana=b"ok"): self.send_response(kod); self.send_header("Content-Type", tur); self.send_header("Content-Length", str(len(tana))); self.end_headers(); self.wfile.write(tana)
+    def agent(self, tana=None):
+        try: self.javob(*agent_sorovi(self.path, tana))
+        except Exception: log.exception("agent so'rovi"); self.javob(500)
+    def do_GET(self):
+        if self.path.startswith("/agent/"): return self.agent()
+        self.javob(200)
+        if self.path == "/agent": ochiqlar()  # agent uyg'otganda ochiq buyurtmalar jurnalga qayta yoziladi
     def do_POST(self):
+        if self.path.startswith("/agent/"):
+            n = int(self.headers.get("Content-Length") or 0); b = self.path.strip("/").split("/")
+            if len(b) < 4 or not hmac.compare_digest(b[3], kalit(b[1], b[2])) or not 0 < n <= 21_000_000: return self.javob(403)
+            return self.agent(self.rfile.read(n))
         if not TOKEN or self.path != "/tg" or self.headers.get("X-Telegram-Bot-Api-Secret-Token") != SIR: return self.javob(403)
         u = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1_000_000)))
         try:
@@ -372,6 +418,6 @@ def main():
         try: w = tg("getWebhookInfo"); log.info("Telegram navbati: %s, oxirgi xato: %s", w.get("pending_update_count"), w.get("last_error_message", "yo'q"))
         except RuntimeError as xato: log.warning("%s", xato)
     if not TOKEN: log.warning("BOT_TOKEN hali kiritilmagan, bot kutyapti")
-    elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); buyruqlar(); log.info("Bot ulandi")
+    elif manzil: tg("setWebhook", url=manzil + "/tg", secret_token=SIR, allowed_updates=["message", "callback_query"]); buyruqlar(); log.info("Bot ulandi"); ochiqlar(True)
     server.serve_forever()
 if __name__ == "__main__": main()

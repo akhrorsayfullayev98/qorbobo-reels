@@ -14,16 +14,21 @@ class H(BaseHTTPRequestHandler):
             i=b.index(b"\r\n\r\n",b.index(b"Content-Type: "))+4; e="png" if b"image/png" in b[:6000] else "mp4"; open(f"/tmp/chiq-{n[0]}.{e}","wb").write(b[i:b.rindex(b"\r\n--")]); p["fayl"]=f"/tmp/chiq-{n[0]}.{e}"; p["reply_markup"]=json.loads(p.get("reply_markup","{}"))
         else: p=json.loads(b)
         if m!="answerCallbackQuery": out.append((m,p,n[0]))
-        s.o({"ok":True,"result":{"file_path":p["file_id"]} if m=="getFile" else {"message_id":n[0],"video":{"file_id":"V"}}})
+        s.o({"ok":True,"result":{"file_path":p["file_id"]} if m=="getFile" else {"message_id":n[0],**({"document":{"file_id":"VID","mime_type":"video/mp4","file_size":9}} if p.get("fayl","").endswith("mp4") and m=="sendDocument" else {"video":{"file_id":"V"}})}})
 class SV(ThreadingHTTPServer): allow_reuse_address=True
 def yoq():
     global api; api=SV(("127.0.0.1",8901),H); threading.Thread(target=api.serve_forever,daemon=True).start()
 def uz(): api.shutdown(); api.server_close()
 yoq()
 rd=subprocess.Popen(["redis-server","--port","8902","--save","","--dir","/tmp"],stdout=subprocess.DEVNULL); time.sleep(1)
-env=dict(os.environ,BOT_TOKEN=T,EGA_ID="7",TG_API="http://127.0.0.1:8901",REDIS_URL="redis://127.0.0.1:8902",PORT="8903",RENDER_EXTERNAL_URL="http://x",PYTHONPATH="test",no_proxy="127.0.0.1",KARTA="")
+env=dict(os.environ,BOT_TOKEN=T,EGA_ID="7",TG_API="http://127.0.0.1:8901",REDIS_URL="redis://127.0.0.1:8902",PORT="8903",RENDER_EXTERNAL_URL="http://127.0.0.1:8903",PYTHONPATH="test",no_proxy="127.0.0.1",KARTA="")
 os.environ["no_proxy"]="127.0.0.1"
-bot=lambda: subprocess.Popen(["/usr/bin/env","python3","bot.py"],env=env)
+jur=open("/tmp/jurnal.txt","w+"); bot=lambda: subprocess.Popen(["/usr/bin/env","python3","bot.py"],env=env,stderr=jur)
+ag=lambda: [json.loads(l.split("AGENT ",1)[1]) for l in open("/tmp/jurnal.txt") if "AGENT {" in l]
+def so(u,d=None):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u,data=d)) as r: return r.status,r.read()
+    except urllib.error.HTTPError as e: return e.code,e.read()
 b=bot(); time.sleep(2); S=hashlib.sha256(("webhook"+T).encode()).hexdigest()[:40]; u=[0]
 def post(d,s=S):
     u[0]+=1; r=urllib.request.Request("http://127.0.0.1:8903/tg",data=json.dumps(dict(d,update_id=u[0])).encode(),headers={"X-Telegram-Bot-Api-Secret-Token":s})
@@ -80,6 +85,14 @@ try:
     btn(7,d); btn(7,d); tol=lambda:[p for m,p,_ in out[k:] if m=="copyMessage" and p["chat_id"]==5 and "tayyor, rahmat" in p.get("caption","")]
     ok("toʻlovdan keyin asl video",kut(tol,60)); time.sleep(2); ok("video faqat bir marta yuborildi",len(tol())==1)
     msg(5,"/start"); ok("keyin yangi buyurtma mumkin","avtomatik" in last(5)[1]["text"])
+    # agent: buyurtmani jurnaldan oladi, videoni o'zi yuklaydi
+    msg(8,"/start"); btn(8,"buyurtma"); msg(8,"Zanon"); msg(8,photo=[{"file_id":"C","file_size":9}]); msg(8,"Salom 2027!"); btn(8,"yasa"); kut(lambda:any(a["nom"]=="Zanon" for a in ag()),30); a=[a for a in ag() if a["nom"]=="Zanon"][-1]
+    ok("agentga toʻliq buyurtma",a["matn"]=="Salom 2027!" and a["oz_logotipi"] and not a["sinov"] and "/agent/8/" in a["manzil"]); ok("agent logotipni oladi",so(a["manzil"]+"/logo")==(200,open("/tmp/logo.png","rb").read()))
+    ok("notoʻgʻri kalit rad etiladi",so(a["manzil"][:-3]+"abc",b"x")[0]==403 and so(a["manzil"][:-3]+"abc/logo")[0]==403); ok("mp4 boʻlmasa rad etiladi",so(a["manzil"],b"salom dunyo")[0]==415)
+    so(a["manzil"]+"/xabar","limit tugadi".encode()); ok("agent egasiga xabar yozadi","limit tugadi" in ega("🤖 Agent,")[-1][1]["text"])
+    n1=len(ag()); so("http://127.0.0.1:8903/agent"); time.sleep(1); ok("ochiq buyurtma soʻrov boʻyicha qayta yoziladi",any(q["id"]==a["id"] for q in ag()[n1:]))
+    ok("agent videosi qabul qilindi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())==(200,b"ok")); ok("mijozga NAMUNA nusxasi oʻzi ketdi",kut(lambda:last(8)[0]=="sendVideo",60)); ok("egasiga asl nusxasi keldi",ega("Agent tayyorladi"))
+    btn(8,"tuzat"); msg(8,"Musiqa boshqa boʻlsin"); a2=ag()[-1]; ok("oʻzgartirish ham agentga boradi",a2["tur"]=="ozgartirish" and "Musiqa" in a2["istak"]); so(a2["manzil"],open("/tmp/asl.mp4","rb").read()); time.sleep(4); btn(8,"maqul"); ok("toʻlovdan oldin qayta yuklab boʻlmaydi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())[0]==409)
     # eski tartibda toʻlangan, videosiz qolgan buyurtma egasiga «toʻlangan» deb boradi
     subprocess.run(["redis-cli","-p","8902","set","h:9",json.dumps({"q":"kutish","id":"e1","nom":"Eski","matn":"Salom","belgi":None})],stdout=subprocess.DEVNULL); btn(7,"pul:9:e1")
     ok("eski toʻlangan buyurtma yoʻqolmaydi",kut(lambda:ega("(to‘langan)"),20)); javob(ega("(to‘langan)")[-1][2],video={"file_id":"VID","file_size":9}); ok("toʻlangan buyurtmaga asl video darhol boradi",kut(lambda:last(9)[0]=="copyMessage",20))

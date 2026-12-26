@@ -15,4 +15,5 @@ class C:
     def sadd(s,*a): return s.x("SADD",*a)
     def srem(s,*a): return s.x("SREM",*a)
     def smembers(s,k): return set(s.x("SMEMBERS",k))
+    def keys(s,k): return s.x("KEYS",k)
 def from_url(u,decode_responses=True): return C(u)
