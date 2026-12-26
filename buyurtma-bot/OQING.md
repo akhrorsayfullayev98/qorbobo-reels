@@ -17,4 +17,6 @@ Render'da Environment bo'limiga kiritiladi (hech qachon faylga yozmang):
 
 3D logotip: `gcc -O3 -ffast-math -funroll-loops -shared -fPIC -o chizuvchi.so logo3d.c -lm`, keyin `python3 logo3d.py animatsiya "Nomi" kafe 0 chiqish.mp4`.
 
+Haqoratli xabar: mijoz birinchi marta ogohlantiriladi, ikkinchi marta bloklanadi. Egasiga «Blokdan chiqarish» tugmali xabar boradi. So'zlar ro'yxati: `haqorat.py`, sinovi: `python3 test/haqorat.py`.
+
 Sinov: `python3 test/sinov.py` (redis-server va ffmpeg kerak).

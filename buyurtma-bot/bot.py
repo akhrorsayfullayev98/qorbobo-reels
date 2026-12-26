@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import redis
 from PIL import Image
+import haqorat
 import logo as chizma
 import video
 BU = Path(__file__).resolve().parent
@@ -73,6 +74,7 @@ def ochiqlar(majbur=False):
     _ochiq[0] = time.time(); n = 0
     for k in db.keys("h:*"):
         h = ol(k[2:])
+        if bloklangan(int(k[2:])) and not h.get("tolangan"): continue  # bloklangan mijozga video yasalmaydi, blokdan chiqsa davom etadi
         if h.get("q") == "egada" and h.get("id") and h.get("matn"): agentga(int(k[2:]), h); n += 1
     log.info("AGENT ochiq buyurtmalar: %s", n)
 
@@ -117,6 +119,22 @@ def egaga(matn, chat, tg_=None, nusxa=None):
     if not EGA: return log.warning("EGA_ID yo'q")
     for r in [yoz(EGA, matn, tg_)] + ([tg("copyMessage", chat_id=EGA, from_chat_id=chat, message_id=nusxa)] if nusxa else []):
         db.set(f"j:{r['message_id']}", chat, ex=30 * KUN)
+
+def bloklangan(chat): return chat != EGA and bool(db.get(f"blok:{chat}"))
+def odob(m, chat, matn):
+    """So'kingan mijoz birinchi marta ogohlantiriladi, ikkinchi marta bloklanadi. Xabari hech qayerga o'tmaydi. True: xabar to'xtatildi."""
+    if chat == EGA or not haqorat.bormi(matn): return False
+    oldin = db.get(f"ogoh:{chat}")
+    if not oldin:
+        db.set(f"ogoh:{chat}", matn[:300]); log.info("haqorat: ogohlantirildi")
+        yoz(chat, "⚠️ <b>Ogohlantirish.</b> Xabaringizda haqoratli so‘z bor, shuning uchun u qabul qilinmadi va Axrorga yetkazilmadi.\n\nIltimos, odob bilan qayta yozing. Yana takrorlansa, botda <b>bloklanasiz</b>."); return True
+    db.set(f"blok:{chat}", 1); log.info("haqorat: bloklandi"); h = ol(chat); k = m["chat"]
+    ism = " ".join(filter(None, (k.get("first_name"), k.get("last_name")))) or "Mijoz"
+    try: yoz(chat, "🚫 Ogohlantirishdan keyin ham haqoratli so‘z yozganingiz uchun bloklandingiz. Bot endi xabarlaringizni qabul qilmaydi.")
+    except RuntimeError as xato: log.warning("%s", xato)  # mijoz botni o'zi to'xtatgan bo'lishi mumkin
+    egaga(f"🚫 <b>Mijoz bloklandi:</b> <a href=\"tg://user?id={chat}\">{x(ism)}</a>" + (f" (@{x(k['username'])})" if k.get("username") else "") + f"\n\n1-xabar: <i>{x(oldin)}</i>\n2-xabar: <i>{x(matn[:300])}</i>\n\n"
+          + (f"Ochiq buyurtmasi bor: <b>{x(h['nom'])}</b>" + (" (to‘langan)" if h.get("tolangan") else "") + ".\n\n" if h.get("nom") and h.get("q") in JARAYON + ("tuzat", "korib", "chek") else "")
+          + "Telegram botlarga «spam» shikoyatini yuborishga ruxsat bermaydi. Xohlasangiz, ismini bosib, profilidan o‘zingiz yuboring.", chat, tugma([("🔓 Blokdan chiqarish", f"ochir:{chat}")])); return True
 
 SALOM = ("Assalomu alaykum! Men Axrorning <b>avtomatik yordamchisi</b>man (bot).\n\n"
          "Kompaniyangiz uchun Yangi yil tabrik videosi tayyorlaymiz: <b>Qorbobo</b> mijozlaringizni kompaniyangiz nomidan, siz yozgan so‘z bilan o‘zbekcha tabriklaydi. "
@@ -185,7 +203,7 @@ def egasi_videosi(m, v, chat):
 
 def xabar(m):
     chat = m["chat"]["id"]; matn = (m.get("text") or "").strip(); 
-    if m["chat"]["type"] != "private": return
+    if m["chat"]["type"] != "private" or bloklangan(chat) or odob(m, chat, matn or (m.get("caption") or "").strip()): return
     if matn.startswith("/") and not matn.startswith("/start"): return buyruq(chat, matn[1:].split("@")[0].split()[0].lower() if matn[1:].strip() else "")
     v = videosi(m)
     izoh = (m.get("caption") or "").strip().lower(); javobga = (m.get("reply_to_message") or {}).get("message_id")
@@ -287,6 +305,12 @@ def bosildi(c):
     if c.get("id"):  # buyruq orqali chaqirilganda tugma bo'lmaydi
         try: tg("answerCallbackQuery", callback_query_id=c["id"])
         except RuntimeError: pass
+    if bloklangan(kim): return
+    if d.startswith("ochir:"):
+        if kim != EGA or not d[6:].isdigit(): return
+        if not db.get(f"blok:{d[6:]}"): return yoz(EGA, "Bu mijoz bloklanmagan.")
+        db.delete(f"blok:{d[6:]}", f"ogoh:{d[6:]}"); yoz(EGA, "✓ Blokdan chiqarildi.")
+        return yoz(int(d[6:]), "Blokdan chiqarildingiz, yozishingiz mumkin. Iltimos, odob saqlang.")
     if d.startswith("namuna:"): return namuna_qoy(int(d[7:])) if kim == EGA and d[7:].isdigit() else None
     if d.startswith(("pul:", "yoq:")):
         if kim != EGA: return

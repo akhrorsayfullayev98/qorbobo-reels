@@ -94,6 +94,17 @@ try:
     n1=len(ag()); so("http://127.0.0.1:8903/agent"); time.sleep(1); ok("ochiq buyurtma soʻrov boʻyicha qayta yoziladi",any(q["id"]==a["id"] and q["belgi"].endswith("video 123") and q["aytilgan"].endswith("limit tugadi") for q in ag()[n1:]))
     ok("agent videosi qabul qilindi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())==(200,b"ok")); ok("mijozga NAMUNA nusxasi oʻzi ketdi",kut(lambda:last(8)[0]=="sendVideo",60)); ok("egasiga asl nusxasi keldi",ega("Agent tayyorladi"))
     btn(8,"tuzat"); msg(8,"Musiqa boshqa boʻlsin"); a2=ag()[-1]; ok("oʻzgartirish ham agentga boradi",a2["tur"]=="ozgartirish" and "Musiqa" in a2["istak"]); so(a2["manzil"],open("/tmp/asl.mp4","rb").read()); time.sleep(4); btn(8,"maqul"); ok("toʻlovdan oldin qayta yuklab boʻlmaydi",so(a["manzil"],open("/tmp/asl.mp4","rb").read())[0]==409)
+    # so'kinish: birinchi marta ogohlantirish, ikkinchi marta blok
+    msg(11,"/start"); btn(11,"odam"); k=len(out); msg(11,"jalab"); ok("soʻkinishga ogohlantirish, Axrorga bormaydi","Ogohlantirish" in last(11)[1]["text"] and not any(str(p.get("chat_id"))=="7" for _,p,_ in out[k:]))
+    k=len(out); msg(11,"Narxi qancha?"); ok("ogohlantirishdan keyin oddiy xabar oʻtadi",any(m=="copyMessage" and p["chat_id"]==7 for m,p,_ in out[k:]))
+    b.kill(); b.wait(); b=bot(); time.sleep(2); k=len(out); msg(11,photo=[{"file_id":"C"}],caption="сука <b>"); e=ega("Mijoz bloklandi"); ok("ikkinchisida bloklanadi (rasm izohi, bot qayta yoqilgandan keyin ham)","bloklandingiz" in last(11)[1]["text"] and len(e)==1 and "jalab" in e[0][1]["text"] and "сука &lt;b&gt;" in e[0][1]["text"])
+    k=len(out); msg(11,"kechiring"); msg(11,"/start"); btn(11,"buyurtma"); btn(11,"ochir:11"); ok("bloklangan mijozga bot javob bermaydi, oʻzini ocha olmaydi",len(out)==k)
+    o=e[0][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]; btn(7,o); ok("egasi blokdan chiqaradi","Blokdan chiqarildingiz" in last(11)[1]["text"]); msg(11,"/start"); ok("keyin bot yana ishlaydi","avtomatik" in last(11)[1]["text"])
+    msg(7,"jalab"); ok("egasi tekshirilmaydi","Ogohlantirish" not in last(7)[1]["text"])
+    msg(12,"/start"); btn(12,"buyurtma"); msg(12,"ahmoq"); ok("buyurtma vaqtida ham tekshiriladi","Ogohlantirish" in last(12)[1]["text"]); msg(12,"Zanon"); ok("ogohlantirishdan keyin buyurtma davom etadi","Faoliyatingiz" in last(12)[1]["text"])
+    J=lambda **k: subprocess.run(["redis-cli","-p","8902","set","h:13",json.dumps(dict({"q":"egada","id":"z1","nom":"Blokli","matn":"Salom","belgi":None},**k))],stdout=subprocess.DEVNULL)
+    def royxat(): n=len(ag()); time.sleep(31); so("http://127.0.0.1:8903/agent"); time.sleep(1); return any(q["id"]=="z1" for q in ag()[n:])
+    J(); subprocess.run(["redis-cli","-p","8902","set","blok:13","1"],stdout=subprocess.DEVNULL); ok("bloklangan mijoz buyurtmasi agentga bermaydi",not royxat()); J(tolangan=True); ok("toʻlagan boʻlsa beradi",royxat()); subprocess.run(["redis-cli","-p","8902","del","h:13"],stdout=subprocess.DEVNULL)
     # eski tartibda toʻlangan, videosiz qolgan buyurtma egasiga «toʻlangan» deb boradi
     subprocess.run(["redis-cli","-p","8902","set","h:9",json.dumps({"q":"kutish","id":"e1","nom":"Eski","matn":"Salom","belgi":None})],stdout=subprocess.DEVNULL); btn(7,"pul:9:e1")
     ok("eski toʻlangan buyurtma yoʻqolmaydi",kut(lambda:ega("(to‘langan)"),20)); javob(ega("(to‘langan)")[-1][2],video={"file_id":"VID","file_size":9}); ok("toʻlangan buyurtmaga asl video darhol boradi",kut(lambda:last(9)[0]=="copyMessage",20))
