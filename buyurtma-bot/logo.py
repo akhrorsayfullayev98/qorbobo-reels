@@ -39,7 +39,7 @@ SOHA = {
  "boshqa": ("✨ Boshqa", ["star", "snowflake", "handshake"], ["#1F3F77", "#B21826", "#166534"], "", ""),
 }
 
-# Logotip harflarining 21 xil kelishi; tartibi logo3d.py dagi YOL bilan bir xil. Uchlikdagi 1-variant tepadan, 2-si uzoqdan, 3-si yondan yoki yer ostidan.
+# Logotip harflarining 21 xil kelishi; tartibi logo3d.py dagi YOL bilan bir xil. Uchlikdagi 1-variant tepadan, 2-si uzoqdan, 3-si yondan; birinchi uchlikda 3-si yerni qo'porib chiqadi.
 KIRISH = [
  ["og‘ib tushadi", "o‘z o‘qida buralib tushadi", "ag‘darilib tushadi", "g‘ildirab tushadi", "qor uchqunidek suzib tushadi", "burama bo‘lib tushadi", "to‘pdek sakrab tushadi"],
  ["uzoqdan aylanib keladi", "uzoqdan yoy bo‘ylab keladi", "girdobdan aylanib chiqadi", "kamera ustidan uchib o‘tib qo‘nadi", "uzoqdan ilon izi bo‘lib keladi", "uzoqdagi bir nuqtadan sochilib keladi", "uzoqdan sakrab-sakrab keladi"],
@@ -47,7 +47,9 @@ KIRISH = [
 VARIANT = 63  # "Boshqa variantlar" 6 marta bosilsa, 21 xilning hammasi ko'rinadi
 def kirish(nom, n):
     """n-variantda harflar qaysi usulda kelishi, 0..20."""
-    g = n % 3; return sum(len(a) for a in KIRISH[:g]) + (zlib.crc32(soda(nom).encode()) // 5 + n // 3) % len(KIRISH[g])
+    g, b, u = n % 3, n // 3, zlib.crc32(soda(nom).encode()) // 5; k = len(KIRISH[g])
+    i = (u + b) % k if g < 2 else k - 1 if b % k == 0 else (u + b % k) % (k - 1)  # birinchi uchlikning 3-varianti doim yerni qo'porib chiqadi
+    return sum(len(a) for a in KIRISH[:g]) + i
 def guruh(k): return 0 if k < len(KIRISH[0]) else 1 if k < len(KIRISH[0]) + len(KIRISH[1]) else 2
 def kirish_nomi(nom, n): return sum(KIRISH, [])[kirish(nom, n)]
 

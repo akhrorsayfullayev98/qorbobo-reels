@@ -270,7 +270,7 @@ BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % chizma.V
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
     h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
-    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida yon tomonlardan yoki yer ostidan keladi. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida {'yerni qo‘porib chiqadi' if bosh % 21 == 0 else 'yon tomonlardan keladi'}. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
         "Birinchisi taxminan 2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
