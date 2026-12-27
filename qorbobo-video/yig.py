@@ -100,8 +100,7 @@ def ohir():
 
 def logo_video():
     s = L.Sahna(l, W, H); f = L.kodla(W, H, FPS, Q / "logo.mp4", 14)
-    for i in range(int(h.jami * FPS)): f.stdin.write(s.chiz(*h.kadr(i / FPS, MS, NIS)).tobytes())
-    f.stdin.close(); assert f.wait() == 0
+    L.kadrlar(s, h, FPS, MS, NIS, f)
 
 def ovoz():
     """musiqa1 boshida, musiqa2 oxirida; gap paytida musiqa pasayadi. thud, uchqun: ovoz effektlari."""
