@@ -73,7 +73,7 @@ def video(tanla=None):
     for i in range(N):
         T = i / FPS
         if T < T1 + .44: a = ol(A, a)
-        if i == 0: bosh = a.copy()  # bo'sh studiya
+        if i == 0: bosh = L.Sahna(l, W, H).chiz([(0, 9e4, 0, 0, 0, 0)] * len(l.joy), (0., .12, MS, NIS)).astype(F)  # bo'sh maydon
         if T >= TS or sn is None: sn = ol(S, sn)
         if T >= TB: b = ol(B, b)
         if tanla and i not in tanla: continue

@@ -270,7 +270,7 @@ BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % chizma.V
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
     h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
-    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida yon tomonlardan keladi. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida yon tomonlardan yoki yer ostidan keladi. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
         "Birinchisi taxminan 2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
@@ -286,7 +286,7 @@ def rassom():
                     yol = Path(p) / "logotip.mp4"; b = time.time()
                     if not logo3d("variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
                     log.info("3D logotip: %.0f s", time.time() - b)
-                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant: harflar {chizma.kirish_nomi(h['nom'], bosh + i)}" + ("\n\nQaysi biri yoqdi? «Boshqa variantlar» tugmasini bossangiz, uslub, rang, shrift va harflarning kelishi o‘zgaradi: jami 20 xil harakat bor." if i == 2 else ""),
+                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant: harflar {chizma.kirish_nomi(h['nom'], bosh + i)}" + ("\n\nQaysi biri yoqdi? «Boshqa variantlar» tugmasini bossangiz, uslub, rang, shrift va harflarning kelishi o‘zgaradi: jami 21 xil harakat bor." if i == 2 else ""),
                        reply_markup=tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else [])))
                     db.set(f"lk:{chat}", f"{h['id']}:{bosh}:{i + 1}", ex=KUN)
         except Exception:

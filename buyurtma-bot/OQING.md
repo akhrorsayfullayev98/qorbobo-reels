@@ -17,7 +17,7 @@ Render'da Environment bo'limiga kiritiladi (hech qachon faylga yozmang):
 
 3D logotip: `gcc -O3 -ffast-math -funroll-loops -shared -fPIC -o chizuvchi.so logo3d.c -lm`, keyin `python3 logo3d.py animatsiya "Nomi" kafe 0 chiqish.mp4`.
 
-Harflar 20 xil usulda keladi: nomlari `logo.py` dagi `KIRISH`, harakati `logo3d.py` dagi `YOL`. Uchlikdagi birinchisi doim tepadan, ikkinchisi uzoqdan, uchinchisi yondan. Harflar ustidagi qor `qorla`, orqa manzara `manzara`, yog'ayotgan qor va uchqunlar `Bezak` ichida.
+Harflar 21 xil usulda keladi: nomlari `logo.py` dagi `KIRISH`, harakati `logo3d.py` dagi `YOL`. Uchlikdagi birinchisi doim tepadan, ikkinchisi uzoqdan, uchinchisi yondan yoki yer ostidan. Yer yorilishi (yoriqlar, muz bo'laklari) `Yer` ichida. Harflar ustidagi qor `qorla`, orqa manzara `manzara`, yog'ayotgan qor va uchqunlar `Bezak` ichida.
 
 Haqoratli xabar: mijoz birinchi marta ogohlantiriladi, ikkinchi marta bloklanadi. Egasiga «Blokdan chiqarish» tugmali xabar boradi. So'zlar ro'yxati: `haqorat.py`, sinovi: `python3 test/haqorat.py`.
 

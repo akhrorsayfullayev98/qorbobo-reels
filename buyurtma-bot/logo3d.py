@@ -1,5 +1,5 @@
 """Haqiqiy 3D logotip: har bir harf, tokcha va emblema alohida jism (oltin, xrom, marmar, yog'och, sir, neon),
-logo3d.c ularni yorug'lik, aks va soya bilan chizadi. Harflar 20 xil usulda keladi (YOL): tepadan, uzoqdan, yon tomonlardan.
+logo3d.c ularni yorug'lik, aks va soya bilan chizadi. Harflar 21 xil usulda keladi (YOL): tepadan, uzoqdan, yon tomonlardan.
 Harflar ustida qor bor, orqada archa va chiroqlar, qor yog'ib turadi, qor va harflar yaltiraydi. Keyin butun logotip aylanib oldi, yoni, orqasi va ustini ko'rsatadi. Bir xil nom va raqam doim bir xil natija beradi."""
 import ctypes, gc, math, os, subprocess, sys, zlib
 from pathlib import Path
@@ -145,7 +145,7 @@ def emblema_shakl(tur, x, y, r):
 
 # ---------- jism ----------
 C = ctypes.CDLL(os.environ.get("LOGO3D_SO") or str(Path(__file__).resolve().parent / "chizuvchi.so"))
-C.jism_och.restype = C.sahna_och.restype = C.sahna_kim.restype = ctypes.c_void_p
+C.jism_och.restype = C.sahna_och.restype = C.sahna_kim.restype = C.sahna_uzoq.restype = ctypes.c_void_p
 RAMPA = {n: i for i, n in enumerate(METALL)}
 
 class Jism:
@@ -287,13 +287,109 @@ def manzara():
         X, Y = (r.random() * 2 - 1) * 1250, 260 + r.random() * 2200; doira(a, X, Y, 16 + r.random() * 34, [(120, 170, 255), (255, 200, 120), (200, 220, 255)][r.integers(3)], (.10 + .16 * r.random()) * (.45 if abs(X) < 330 and Y < 700 else 1))
     return np.ascontiguousarray(a.clip(0, 255).astype(np.uint8))
 
+class Yer:
+    """Harflar yer ostidan chiqqanda: yoriqlar, ko'tarilgan muz-tuproq plitalari, otilgan bo'laklar. Logotip yig'ilgach yer qor bilan yopiladi."""
+    G = 900.; NUR = np.array([-.45, .62, .64]); QOR, MUZ, TUP = np.array([232, 241, 253.]), np.array([128, 172, 226.]), np.array([112, 78, 54.])
+    def __init__(self, bz):
+        self.b, h, l = bz, bz.h, bz.s.l; self.bosh = None; self.joy = []; self.yop = h.tola - 1.8
+        for i, (x, y, tur, q) in enumerate(l.joy):
+            j = l.jism[i]; r = np.random.default_rng(900 + i); t = h.bosh[i] + TUSH - h.uch * (1 - YER_KUT); w = j.w * (.43 if tur == "harf" else .4 if tur == "emblema" else .47); S = 30. if tur == "tokcha" else min(48., max(25., .42 * j.h)); cz = 0. if y < 1 else YER_Z
+            n = 9 if tur != "tokcha" else 26; a = np.sort((np.arange(n) + r.uniform(-.28, .28, n)) / n * P2); b = 24 + .3 * S  # teshik: cheti notekis ellips
+            u = np.stack([np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (.35 if tur == "tokcha" else .7) * (w + .15 * S), np.zeros(n), np.sin(a) * b], 1) * r.uniform(.86, 1.14, (n, 1)); o = np.stack([np.cos(a) * (.35 if tur == "tokcha" else 1), np.zeros(n), np.sin(a)], 1); o /= np.linalg.norm(o, axis=1)[:, None]
+            plita = []
+            for k in range(n):
+                m = (k + 1) % n; L = S * r.uniform(.75, 1.25); old = (o[k] + o[m])[2] / 2  # old: tomoshabinga qaraganlari past ko'tariladi, harfni to'smaydi
+                if old > .2: L *= .72
+                plita.append((np.array([u[k], u[m], u[m] + o[m] * L * r.uniform(.7, 1.1), u[k] + o[k] * L * r.uniform(.7, 1.1)]), (r.uniform(.3, .48) if old > .2 else r.uniform(.8, 1.2) if old < -.2 else r.uniform(.35, .6)), S * r.uniform(.22, .36), r.uniform(0, .05)))
+            P = np.stack([p[0] for p in plita]); d = np.cross(P[:, 1] - P[:, 0], P[:, 3] - P[:, 0])[:, 1] < 0; P[d] = P[d][:, [1, 0, 3, 2]]  # usti yuqoriga qarasin
+            plita = (P, *(np.array([p[k] for p in plita]) for k in (1, 2, 3))); yoriq = []
+            for k in range(9 if tur != "tokcha" else 24):
+                f = r.uniform(0, P2); s = np.array([np.sign(math.cos(f)) * abs(math.cos(f)) ** .5 * w, 0, math.sin(f) * b]); d = np.array([math.cos(f), 0, math.sin(f) * .8]); p = [s * .5, s]
+                for _ in range(r.integers(3, 6)): d = d + np.array([r.normal(0, .5), 0, r.normal(0, .5)]); d /= np.linalg.norm(d); p.append(p[-1] + d * S * r.uniform(.4, .85))
+                yoriq.append(np.array(p))
+            bolak = []
+            for k in range(9 if tur != "tokcha" else 30):
+                f = r.uniform(0, P2); e = S * r.uniform(.12, .3) * np.array([1.2, .8, 1.]) * r.uniform(.7, 1.3, 3); kub = np.array([[a_, b_, c_] for a_ in (-1, 1) for b_ in (-1, 1) for c_ in (-1, 1)]) * e * r.uniform(.5, 1.25, (8, 3)); v = np.array([math.cos(f) * r.uniform(40, 190), r.uniform(260, 600), math.sin(f) * r.uniform(30, 150) + 30])
+                p0 = np.array([r.uniform(-1, 1) * w, 2., math.sin(f) * b * .6]); o_ = r.normal(0, 1, 3); bolak.append((kub, p0, v, o_ / np.linalg.norm(o_), r.uniform(4, 11), 2 * v[1] / self.G, float(e.min()) * .75, r.integers(3)))
+            sach = [(r.uniform(-1, 1) * w, r.normal(0, 70), r.uniform(160, 640), r.normal(0, 60) + 20, r.uniform(1., 2.7)) for _ in range(26 if tur != "tokcha" else 80)]
+            bolak = [np.array([z[k] for z in bolak]) for k in range(8)]; bolak[7] = np.stack([self.TUP * 1.2, self.MUZ, self.QOR])[bolak[7]][:, None].repeat(6, 1); bolak[7][:, 3] = self.QOR
+            self.joy.append(dict(t=t, o=np.array([x, 0., cz]), u=u, plita=plita, yoriq=yoriq, bolak=bolak, sach=sach, S=S, kuch=1. if tur == "harf" else 2.2, tayyor=False))
+    KUB = np.array([(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+    def jismlar(self, a, Q, asl, cz, **kw):
+        """Q: (jism, yuz, 4, 3) nuqtalar, asl: (jism, yuz, 3) ranglar. Kameraga qaragan yuzlarini uzoqdan yaqinga chizadi: harf ortidagilari va oldidagilari alohida."""
+        n = np.cross(Q[:, :, 1] - Q[:, :, 0], Q[:, :, 3] - Q[:, :, 0]); n /= np.linalg.norm(n, axis=2)[..., None] + 1e-9; m = Q.mean((1, 2)); uz = np.linalg.norm(m - self.kam, axis=1); kor = ((self.kam - Q.mean(2)) * n).sum(2) > 0
+        nur = np.maximum(0, n @ self.NUR); rg = np.clip(asl * (np.where(asl.min(2) > 200, .62, .42) + .62 * nur)[..., None], 0, 255); X, Y = self.b.ekran(Q.reshape(-1, 3)); P = np.stack([X, Y], 1).reshape(*Q.shape[:3], 2); t = np.argsort(-uz)
+        for g in (t[m[t, 2] <= cz], t[m[t, 2] > cz]):
+            if len(g): self.qoy(a, [(P[i, k], rg[i, k].tolist()) for i in g for k in np.nonzero(kor[i])[0]], float(uz[g].mean()), ekranda=True, **kw)
+    def qoy(self, a, yuz, chuq, niqob=None, Zq=None, ekranda=False):
+        """Yuzlarni chizadi; oldida jism turgan piksellarga tegmaydi. niqob berilsa, tinch qatlamga yoziladi."""
+        if not yuz: return
+        P = [p if ekranda else np.stack(self.b.ekran(p), 1) for p, _ in yuz]; H = np.concatenate(P); x0, y0 = np.floor(H.min(0)).astype(int) - 2; x1, y1 = np.ceil(H.max(0)).astype(int) + 3; x0, y0, x1, y1 = max(0, x0), max(0, y0), min(self.b.W, x1), min(self.b.H, y1)
+        if x0 >= x1 or y0 >= y1: return
+        s = np.s_[y0:y1, x0:x1]; k = a[s].copy(); m = np.zeros(k.shape[:2], np.uint8)
+        for q, (_, rg) in zip(P, yuz):
+            q = np.round((q - (x0, y0)) * 16).astype(np.int32); cv2.fillPoly(k, [q], rg, cv2.LINE_AA, 4)
+            if niqob is not None: cv2.fillPoly(m, [q], 255, cv2.LINE_AA, 4)
+        if niqob is None: cv2.copyTo(k, (self.b.s.uzoq[s] > chuq).view(np.uint8), a[s])
+        else: a[s] = k; niqob[s] |= m; Zq[s][m > 0] = chuq
+    def uz(self, p): return float(np.linalg.norm(p - self.kam))
+    def yer(self, a, J, t, **kw):
+        """Yerda yotgan qismi: yoriqlar va teshik."""
+        g = min(1., max(0., (t + .36) / .44)); o = J["o"]; nur = max(0., 1 - max(0., t + .02) / .3); yo = np.clip(np.array([26, 40, 78.]) * (1 - nur) + np.array([205, 236, 255.]) * nur, 0, 255)
+        for p in J["yoriq"]:
+            n = g * (len(p) - 1); k = int(n)
+            if k < 1: continue
+            q = [*p[:k + 1]] + ([p[k] + (p[k + 1] - p[k]) * (n - k)] if k < len(p) - 1 else []); q = np.array(q); d = np.diff(q, axis=0); d = np.vstack([d, d[-1:]]); e = np.stack([-d[:, 2], 0 * d[:, 0], d[:, 0]], 1); e /= np.linalg.norm(e, axis=1)[:, None] + 1e-6
+            w = np.linspace(2.6, .3, len(q))[:, None]; self.qoy(a, [(np.vstack([q + e * w, (q - e * w)[::-1]]) + o, tuple(int(v) for v in yo))], self.uz(o + q[-1]) - 6 if q[-1][2] > 0 else self.uz(o + q[-1]), **kw)
+        if t > 0:
+            k = min(1., t / .1); self.qoy(a, [(J["u"] * k + o, (74, 50, 38)), (J["u"] * np.array([.93, 1, .8]) * k + o + np.array([0, 0, 4.]), (13, 11, 18))], self.uz(o) + 30, **kw)
+    def plitalar(self, a, J, t, **kw):
+        if t <= 0: return
+        P, f, qal, kech = J["plita"]; v = np.maximum(0, t - kech); f = f * np.where(v > 0, .1 + .9 * (1 - np.exp(-16 * v) * np.cos(17 * v)), 0); c, s = np.cos(f)[:, None, None], np.sin(f)[:, None, None]
+        o = P[:, 3:4]; k = P[:, 2] - P[:, 3]; k = (k / (np.linalg.norm(k, axis=1)[:, None] + 1e-6))[:, None]; q = P - o; up = np.cross(k, q); up = up * np.where((up[:, 0, 1] + up[:, 1, 1]) > 0, 1, -1)[:, None, None]  # tashqi qirrasi atrofida ko'tariladi
+        ust = q * c + up * s + k * (q * k).sum(2)[..., None] * (1 - c) + o + J["o"]; n = np.cross(ust[:, 1] - ust[:, 0], ust[:, 3] - ust[:, 0]); n = n / (np.linalg.norm(n, axis=1)[:, None] + 1e-6); m, past = ust - (n * qal[:, None] * .38)[:, None], ust - (n * qal[:, None])[:, None]; y, r = [past[:, ::-1], ust], [self.TUP, self.QOR]
+        for i in range(4): j = (i + 1) % 4; y += [np.stack([ust[:, i], m[:, i], m[:, j], ust[:, j]], 1), np.stack([m[:, i], past[:, i], past[:, j], m[:, j]], 1)]; r += [self.MUZ, self.TUP * 1.15]
+        Q = np.stack(y, 1); Q[..., 1] = np.maximum(Q[..., 1], 0); self.jismlar(a, Q, np.broadcast_to(np.array(r), (len(P), 10, 3)), J["o"][2], **kw)
+    def bolaklar(self, a, J, t, **kw):
+        if t <= 0: return
+        kub, p0, v, oq, tez, tl, yot, asl = J["bolak"]; s = np.minimum(t, tl)[:, None]; p = p0 + v * s; p[:, 1] = np.maximum(yot, p[:, 1] - .5 * self.G * s[:, 0] ** 2); q = np.clip((t - tl) / .32, 0, 1); f = tez * (s[:, 0] + .16 * q)  # yerga tushgach bir sakrab, sal sirg'aladi
+        p = p + v * [1, 0, 1] * (.1 * (1 - (1 - q) ** 2))[:, None]; p[:, 1] += 56 * q * (1 - q); c, s = np.cos(f)[:, None, None], np.sin(f)[:, None, None]; oq = oq[:, None]
+        k = kub * c + np.cross(oq, kub) * s + oq * (kub * oq).sum(2)[..., None] * (1 - c) + (p + J["o"])[:, None]; self.jismlar(a, k[:, self.KUB], asl, J["o"][2], **kw)
+    def chiz(self, a, t, hol, kamera):
+        b = self.b; _, tik, _, nis = kamera; self.kam = np.array([0, nis + 2700 * sin(tik), 2700 * cos(tik)]); yop = min(1., max(0., (t - self.yop) / .6))
+        if yop >= 1: return a
+        if self.bosh is None:  # tinch bo'laklar qatlami bo'sh yer ustiga chiziladi
+            self.bosh = b.s.chiz([(0, 9e4, 0, 0, 0, 0)] * len(hol), kamera).copy(); a = b.s.chiz(hol, kamera).copy(); self.lay, self.niq, self.Z = self.bosh.copy(), np.zeros((b.H, b.W), np.uint8), np.full((b.H, b.W), 1e9, F32)
+        for J in self.joy:  # tinchigan joylar qayta chizilmaydi
+            if not J["tayyor"] and (t - J["t"] > 1.75 or t >= self.yop): J["tayyor"] = True; kw = dict(niqob=self.niq, Zq=self.Z); [f(self.lay, J, 9., **kw) for f in (self.yer, self.plitalar, self.bolaklar)]
+        if self.niq.any():
+            m = (self.niq > 0) & (b.s.uzoq > self.Z); m = m[..., None]
+            if yop > 0: np.copyto(a, cv2.addWeighted(self.lay, 1 - yop, a, yop, 0), where=m)
+            else: np.copyto(a, self.lay, where=m)
+        faol = [J for J in self.joy if not J["tayyor"] and t - J["t"] > -.36]
+        for f in (self.yer, self.plitalar, self.bolaklar):
+            for J in faol: f(a, J, t - J["t"])
+        return a
+    def chang(self, a, t):
+        """Otilgan qor va muz changi; kadr silkinishini ham qaytaradi."""
+        b, sx, sy = self.b, 0., 0.
+        for J in self.joy:
+            q = t - J["t"]
+            if 0 <= q < 1.1:
+                P = np.array([(x + vx * q, max(0., vy * q - 420 * q * q), vz * q + 26) for x, vx, vy, vz, _ in J["sach"]]) + J["o"]; X, Y = b.ekran(P)
+                for i, (x, y, g) in enumerate(zip(X, Y, J["sach"])):
+                    b.qoy(a, b.dog(g[4] * b.o), .9 * (1 - q / 1.1), x, y)
+                    if i % 4 == 0 and q < .8: b.qoy(a, b.dog((8 + 2 * (i % 3)) * b.o, (150, 172, 205)), .5 * (1 - q / .8) * min(1, q / .06), x, y * .35 + float(Y.max()) * .65)
+            if -.3 < q < .5: k = J["kuch"] * b.o * (.7 * (q + .3) / .3 if q < 0 else 2.6 * math.exp(-8 * q)); sx += k * sin(t * 71 + J["o"][0]); sy += k * cos(t * 83 + J["o"][0])
+        return a if abs(sx) + abs(sy) < .15 else cv2.warpAffine(a, np.array([[1, 0, sx], [0, 1, sy]], F32), (b.W, b.H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
 class Bezak:
     """Kadr ustidagi jonli bezak: yog'ayotgan qor, qor va harflardagi uchqunlar, chiroqlar shu'lasi, harf qo'nganda sachragan qor, yaltirab o'tgan nur."""
     def __init__(self, sah, har):
         self.s, self.h, self.W, self.H = sah, har, sah.W, sah.H; W, H = self.W, self.H; o = self.o = W / 640; r = np.random.default_rng(2027); n = int(105 * (W * H) / (640 * 540) / o ** 2)
         self.q = [(r.random() * W, r.random() * H, *((.9 + r.random() * .8, 26 + r.random() * 16, .5 + .25 * r.random(), 1) if i < n * .62 else (1.7 + r.random() * 1.7, 48 + r.random() * 34, .45 + .4 * r.random(), 0)), r.random() * 6.28) for i in range(n)]
         self.don = {}; self.dog = lambda R, rg=(255, 255, 255): self.nus(("d", round(R * 2) / 2, rg)); y, x = np.mgrid[0:H, 0:W].astype(F32); self.yol = (x + .45 * y) / W; self.faza = [r.random((len(j.nuq) + len(j.chiroq), 2)) for j in sah.l.jism]
-        self.sach = [[(r.normal(0, 1), r.random(), r.normal(0, 1), .8 + r.random() * 1.5) for _ in range(12 if t[2] == "harf" else 30)] for t in sah.l.joy]; self.nurlar = [har.tola - .95, har.jami - 1.9]
+        self.sach = [[(r.normal(0, 1), r.random(), r.normal(0, 1), .8 + r.random() * 1.5) for _ in range(12 if t[2] == "harf" else 30)] for t in sah.l.joy]; self.nurlar = [har.tola - .95, har.jami - 1.9]; self.yer = Yer(self) if har.yer else None
     def nus(self, k):
         """Tayyor yorug' dog' yoki yulduzcha, 10 xil yorqinlikda."""
         if k not in self.don:
@@ -321,6 +417,7 @@ class Bezak:
         yar = np.array([0, j.h / 2, 0]); return (p - yar) @ M.T + G @ np.array([x, y + j.h / 2 - j.pol, z]), abs(M[2, 2])
     def chiz(self, kad, t, hol, kamera):
         a = kad.copy(); self.kam = kamera; o, W, H = self.o, self.W, self.H; kim = self.s.kim
+        if self.yer: a = self.yer.chiz(a, t, hol, kamera)
         for n in self.nurlar:  # logotip ustidan yaltirab o'tadigan nur
             p = (t - n) / .95
             if 0 < p < 1:
@@ -340,13 +437,14 @@ class Bezak:
             if 0 <= q < .75 and self.s.l.joy[i][2] != "emblema":  # qo'nganda tagidan qor sachraydi
                 x, y, z = h[:3]; w = j.w * (.46 if n else .4); P = np.array([(x + w * (2 * e - 1) + c * 55 * q, max(1., y + 2 + (60 + 95 * e) * q * (.5 + g / 2) - 210 * q * q), z + 26 + 40 * abs(d) * q) for c, e, d, g in self.sach[i]]); X, Y = self.ekran(P)
                 for u, v, g in zip(X, Y, self.sach[i]): self.qoy(a, self.dog(g[3] * o), .8 * (1 - q / .75), u, v)
-        return a
+        return self.yer.chang(a, t) if self.yer else a
 
 class Sahna:
     def __init__(self, logo, W, H, fon=1):
         self.l, self.W, self.H, self.kad = logo, W, H, np.zeros((H, W, 3 if fon else 4), np.uint8); self.s = ctypes.c_void_p(C.sahna_och(W, H, fon))
         for j in logo.jism: C.sahna_qosh(self.s, j.j)
         if fon: self.dv = manzara(); C.sahna_devor(self.s, self.dv.ctypes.data_as(ctypes.c_void_p), self.dv.shape[1], self.dv.shape[0])
+        self.uzoq = np.ctypeslib.as_array(ctypes.cast(C.sahna_uzoq(self.s), ctypes.POINTER(ctypes.c_float)), (H, W))  # har pikseldagi jismgacha masofa
         self.kim = np.ctypeslib.as_array(ctypes.cast(C.sahna_kim(self.s), ctypes.POINTER(ctypes.c_short)), (H, W))  # har pikselda qaysi jism ko'ringani
     def chiz(self, hol, kamera):
         a = np.ascontiguousarray(np.array(hol, F32)); C.sahna_kadr(self.s, a.ctypes.data_as(ctypes.c_void_p), (ctypes.c_float * 4)(*kamera), self.kad.ctypes.data_as(ctypes.c_void_p), self.kad.strides[0]); return self.kad
@@ -362,7 +460,7 @@ EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
 EMB_SEK = 4.
 KARTA_KOR = 3.5  # mijoz lavhasi o'tishdan oldin ko'rinib turadigan vaqt, soniya
 TUSH = .78  # bitta harfning tushish vaqti, soniya
-# ---------- harflarning 20 xil kelishi ----------
+# ---------- harflarning 21 xil kelishi ----------
 # Har bir usul: (vaqti, tartibi, yo'li). Yo'l: r = 1 dan 0 gacha qolgan masofa, p = 1 - r, T = qaysi tomondan (-1 chap, 1 o'ng), x, y = harfning joyi,
 # N = tushish balandligi, h = harf bo'yi; natija: joyidan siljishi va burilishi (dx, dy, z, ry, rx, rz). r = 0 da hammasi nol.
 # Tartib: "chap" chapdan o'ngga, "orta" o'rtadan chetga, "chet" chetdan o'rtaga, "har" aralash. Nomlari va guruhlari logo.py dagi KIRISH da.
@@ -380,6 +478,13 @@ def portlab(p, r, T, x, y, N, h): return -x * r ** 1.4, 330 * sin(math.pi * min(
 def davra(p, r, T, x, y, N, h): a = T * 1.25 * P2 * r ** 1.1; R = 1050 * r ** .9; return R * sin(a), 120 * sin(math.pi * p) * r ** .5, .62 * R * cos(a), a, 0, 0
 def turib(p, r, T, x, y, N, h):
     q = min(1, max(0, (p - .55) / .45)); q = 1 - q * q * (3 - 2 * q) if q < 1 else 0; f = math.pi / 2 * q; return T * 1250 * max(0, 1 - p / .7) ** 2, -h / 2 * (1 - cos(f)) + 24 * sin(f), 0, T * .5 * max(0, 1 - p / .7), -f, 0
+YER_KUT, YER_Z = .3, 175.  # yer qimirlab turadigan vaqt ulushi; yuqori qatorlar logotip oldidan otilib chiqadi
+def yerdan(p, r, T, x, y, N, h):
+    """Yer ostidan otilib chiqadi: avval yer qimirlaydi, keyin yorib chiqib havoga sakraydi va joyiga tushadi."""
+    if p < YER_KUT: return 0, 9e4, 0, 0, 0, 0
+    q = (p - YER_KUT) / (1 - YER_KUT); a = 1 - q; m = -h - 6 - y; k = q * q * (3 - 2 * q)
+    if y < 1: return 0, m * a ** 3 + (.75 * h + 34) * 4 * q * a, 0, .5 * T * sin(math.pi * q) * a, .16 * sin(P2 * q) * a, .3 * T * sin(P2 * q) * a
+    w = min(1, max(0, (q - .35) / .6)); w = w * w * (3 - 2 * w); return 0, m * a ** 2 + (150 + .3 * y) * 4 * q * a, YER_Z * (1 - w), P2 * a ** 1.4 * min(1, 9 * q), .2 * a, .3 * T * a
 def sakrab(p, r): return abs(sin(3 * math.pi * p)) * r ** .6
 YOL = [
  (0, "chap", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, 0, .35 * r, .42 * T * r)),
@@ -402,6 +507,7 @@ YOL = [
  (2.1, "orta", davra),
  (1.6, "orta", turib),
  (1.6, "orta", lambda p, r, T, x, y, N, h: (T * 1200 * r ** 1.25, 210 * sakrab(p, r), 0, 0, 0, -.35 * T * cos(3 * math.pi * p) * r)),
+ (1.3, "chap", yerdan),
 ]
 SAKRASH = {6: ((170., .52), (70., .34), (18., .18))}  # qo'ngandan keyingi sakrashlar: balandligi, vaqti
 ODDIY = ((30., .24), (7., .13))
@@ -409,7 +515,7 @@ class Harakat:
     """Vaqt bo'yicha holat. l.kirish: harflarning kelish usuli (YOL dagi raqam); tokcha va emblema shu guruhga mos keladi: 0 tepadan, 1 uzoqdan, 2 yondan."""
     yuqori = 840  # tushish boshlanadigan balandlik; tik kadrda kattaroq kerak
     def __init__(self, l, davr, tin):
-        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); uch, tartib, self.yol = YOL[l.kirish]; self.gur = asos.guruh(l.kirish); self.uch = uch or TUSH; self.uch_b = (TUSH, 1.65, 1.05)[self.gur]
+        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); uch, tartib, self.yol = YOL[l.kirish]; self.yer = self.yol is yerdan; self.gur = 0 if self.yer else asos.guruh(l.kirish); self.uch = uch or TUSH; self.uch_b = self.uch if self.yer else (TUSH, 1.65, 1.05)[self.gur]
         ora = min(.36, max(.11, 4.4 / max(1, harf))) * (.4 if self.yol is portlab else 1); self.sakrash = SAKRASH.get(l.kirish, ODDIY if self.gur == 0 or l.kirish in (16, 19) else ()); kut = max(0, sum(v for _, v in self.sakrash) - .4)  # sakrab bo'lguncha tokcha kutadi
         t = .15 + max(self.uch, TUSH) - TUSH; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy); r = np.random.default_rng(getattr(l, "u", 0))
         for q in range(max(j[3] for j in l.joy) + 1):
@@ -420,6 +526,7 @@ class Harakat:
                 if j[3] == q and j[2] != "harf": t += .42 if j[2] == "tokcha" else .25; self.bosh[i] = t; t += .5 + (.7 * max(0, self.uch - 1.05) if j[2] == "tokcha" else 0)
         self.tola = max(self.bosh) + TUSH + .95; self.tolqin = self.tola if l.tur == 0 else None; self.xs = [j[0] for j in l.joy]
         if self.tolqin: self.tola += .75 + 1.0 + .1
+        if self.yer: self.tola += 1.35; self.tolqin = self.tolqin and self.tolqin + 1.35  # yer yopilib, kamera pastga qaytib ulguradi
         if not harf: self.tola = self.bosh[0] + TUSH + KARTA_KOR  # yakka lavha yarim aylanib, ikki tomonini ko'rsatib ulguradi
         self.jami = self.tola + davr + tin
     def jism(self, i, t):
@@ -439,8 +546,9 @@ class Harakat:
         elif kir == 1: o = sin(math.pi * p) * r * r * 1.5; z = uzoq(p); dy = 190 * o; rz = 1.1 * r ** 2.6 if tur == "tokcha" else 0
         elif kir == 2: dx = T * (1500 if tur == "tokcha" else 1150) * r ** 2.3 + 5 * T * s * sin(b * 17); dy = 40 * abs(sin(1.5 * math.pi * p)) * r if tur == "emblema" else 0
         else:
-            if b < 0: dy = (self.yuqori - y) * tush(p)
-            if tur == "tokcha": rz = .16 * r + .012 * s * sin(b * 16)
+            if b < 0 and self.yer: _, dy, z, _, rx, rz = self.yol(p, r, T, x, y, 0, self.l.jism[i].h); rx, rz = (0, .3 * rz) if tur == "tokcha" else (rx, rz)
+            elif b < 0: dy = (self.yuqori - y) * tush(p)
+            if tur == "tokcha" and not self.yer: rz = .16 * r + .012 * s * sin(b * 16)
         if tur == "emblema":  # kelayotganda sal tezroq, qo'ngach 4 soniya davomida bilinmay sekinlashadi; oxirgi kadrda oldi bilan turadi
             c = max(0., min(1., b / EMB_SEK)); qosh = min(max(q, 0), TUSH) + EMB_SEK * (c / 2 + sin(math.pi * c) / (2 * math.pi)); ry = EMB_TEZ * (t - self.jami + .9 * (qosh - TUSH - EMB_SEK / 2))
         return (x + dx, y + dy, z, ry, rx, rz)
@@ -448,7 +556,8 @@ class Harakat:
         p = min(1, max(0, (t - self.tola) / self.davr)); s = p * p * p * (p * (6 * p - 15) + 10); e = .5 * s + .5 * (p - math.sin(2 * math.pi * p) / (2 * math.pi)); bur = 2 * math.pi * e; ust = math.sin(bur) ** 2
         bur = bur if 0 < p < 1 else 0.; h = [self.jism(i, t) for i in range(len(self.l.joy))]
         h[-1] = (*h[-1][:3], h[-1][3] - bur, *h[-1][4:])  # emblema logotip burilishiga qo'shilmaydi, bir xil sekin tezlikda aylanadi
-        return h, (bur, .12 + .52 * ust, masshtab, nishon - 12 * ust)
+        tik = .15 * (.5 + .5 * cos(math.pi * min(1, max(0, (t - self.tola + 1.15) / 1.1)))) if self.yer else 0  # yer yorilganda kamera balandroqdan qaraydi
+        return h, (bur, .12 + tik + .52 * ust, masshtab, nishon - 12 * ust)
 
 def kodla(W, H, fps, yol, crf, preset="veryfast"):
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",

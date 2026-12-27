@@ -153,6 +153,7 @@ Sahna*sahna_och(int W,int H,int fon){muhit();Sahna*s=calloc(1,sizeof*s);s->W=W;s
 void sahna_qosh(Sahna*s,const Jism*j){if(s->n<ENG){s->b[s->n].j=j;s->b[s->n].niq=calloc(SX*SZ,2);s->n++;}}
 /* orqa devor manzarasi: 1 nuqta = 2 birlik, o'rtasi x=0, pastki qatori y=0 */
 void sahna_devor(Sahna*s,const unsigned char*t,int w,int h){s->dv=t;s->dw=w;s->dh=h;}
+const float*sahna_uzoq(const Sahna*s){return s->Z;}
 const short*sahna_kim(const Sahna*s){return s->I;} /* har pikselda qaysi jism ko'ringani, -1 bo'sh */
 #define DEVOR -700.f
 static V devor(const Sahna*s,float x,float y){x=qis(x*.5f+s->dw*.5f,0,s->dw-1.01f);y=qis(s->dh-1-y*.5f,0,s->dh-1.01f);int a=(int)x,b=(int)y;x-=a;y-=b;const unsigned char*p=s->dv+(b*s->dw+a)*3,*q=p+s->dw*3;float r[3];
@@ -195,8 +196,9 @@ static void kataklar(Sahna*s,Katak*K,V kam,V old,V ong,V tepa,float f,int aks,co
     for(int b=y0;b<=y1;b++)for(int a=x0;a<=x1;a++){Katak*k=K+b*kw+a;if(!ifl[b*kw+a]||k->n>=KATK)continue;float u=(a*8+4-s->W*.5f)/f,w=(s->H*.5f-b*8-4)/f;
       V d=birlik(v(old.x+ong.x*u+tepa.x*w,old.y+ong.y*u+tepa.y*w,old.z+ong.z*u+tepa.z*w));float uz=sqrtf(dot(o,o))+200,t=boshi(B->j,o,kop(B->h.mi,d),6.6f*(uz>3400?uz:3400)/f);if(t<0)continue;
       int i=k->n++;while(i>0&&k->t[i-1]>t){k->t[i]=k->t[i-1];k->i[i]=k->i[i-1];i--;}k->t[i]=t;k->i[i]=q;}}}
-static int otish(const Sahna*s,const Katak*k,const V*ko,V d,V*rang,float*bal,float*Z,short*I){
-  float eng=1e9f;int kim=-1;V dl,pl;for(int i=0;i<k->n&&k->t[i]<eng;i++){const Buyum*B=s->b+k->i[i];V e=kop(B->h.mi,d);float t=nur(B->j,ko[k->i[i]],e,0,k->t[i],eng);if(t>=0&&t<eng){eng=t;kim=k->i[i];dl=e;}}
+/* t0..t1: nurning yer ustidagi qismi, yer ostidagi jism ko'rinmaydi */
+static int otish(const Sahna*s,const Katak*k,const V*ko,V d,float t0,float t1,V*rang,float*bal,float*Z,short*I){
+  float eng=t1;int kim=-1;V dl,pl;for(int i=0;i<k->n&&k->t[i]<eng;i++){const Buyum*B=s->b+k->i[i];V e=kop(B->h.mi,d);float t=nur(B->j,ko[k->i[i]],e,0,k->t[i]>t0?k->t[i]:t0,eng);if(t>=0&&t<eng){eng=t;kim=k->i[i];dl=e;}}
   if(kim<0){if(Z){*Z=1e9f;*I=-1;}return 0;}pl=qosh(ko[kim],dl,eng);if(Z){*Z=eng;*I=kim;}*rang=sirt(s->b[kim].j,&s->b[kim].h,pl,dl);if(bal)*bal=kop(s->b[kim].h.m,pl).y+s->b[kim].h.o.y;return 1;}
 
 /* yaqin piksellarda ko'ringan jismlar va masofalardan qisqa ro'yxat tuzadi */
@@ -231,7 +233,7 @@ int sahna_kadr(Sahna*s,const float*hol,const float*kamera,unsigned char*out,int 
     int bx0=1e6,by0=1e6,bx1=-1,by1=-1;
     for(int b=0;b<AH;b++)for(int a=0;a<AW;a++){int x=a*2<W?a*2:W-1,y=b*2<H_?b*2:H_-1,kk=(y>>3)*kw+(x>>3);if(!ifl[kk])continue;if(a<bx0)bx0=a;if(a>bx1)bx1=a;if(b<by0)by0=b;if(b>by1)by1=b;
       float*o=s->A0+(b*AW+a)*4;o[0]=o[1]=o[2]=o[3]=0;const Katak*K=s->k1+kk;if(!K->n)continue;float u=(a*2-W*.5f)/f,w=(H_*.5f-b*2)/f;V d=birlik(v(old2.x+u,old2.y+tepa2.y*w,old2.z+tepa2.z*w));if(d.y<1e-4f)continue;
-      V A;float bal;if(!otish(s,K,ko2,d,&A,&bal,0,0)||bal<-1)continue;float k=.30f*expf(-qis(bal,0,1e6f)/170.f)*(1-silliq(300,420,bal));o[0]=A.x*k;o[1]=A.y*k;o[2]=A.z*k;o[3]=k;}
+      V A;float bal;if(!otish(s,K,ko2,d,kam.y/d.y-1,1e9f,&A,&bal,0,0)||bal<-1)continue;float k=.30f*expf(-qis(bal,0,1e6f)/170.f)*(1-silliq(300,420,bal));o[0]=A.x*k;o[1]=A.y*k;o[2]=A.z*k;o[3]=k;}
     int r=W<800?1:2,ch=2*r+1;bx0=bx0-ch<0?0:bx0-ch;by0=by0-ch<0?0:by0-ch;bx1=bx1+ch>=AW?AW-1:bx1+ch;by1=by1+ch>=AH?AH-1:by1+ch; /* yaltiroq pol: aks sal xira */
     if(bx1>=0){float*q=malloc(16*(AW>AH?AW:AH));for(int b=by0;b<=by1;b++)memcpy(s->Ak+(b*AW+bx0)*4,s->A0+(b*AW+bx0)*4,16*(bx1-bx0+1));
       for(int g=0;g<2;g++){for(int b=by0;b<=by1;b++){float*p=s->Ak+b*AW*4;memcpy(q+bx0*4,p+bx0*4,16*(bx1-bx0+1));for(int a=bx0+r;a<=bx1-r;a++)for(int i=0;i<4;i++){float t=0;for(int k=-r;k<=r;k++)t+=q[(a+k)*4+i];p[a*4+i]=t/(2*r+1);}}
@@ -256,7 +258,8 @@ int sahna_kadr(Sahna*s,const float*hol,const float*kamera,unsigned char*out,int 
       static const float sil[4][2]={{-.27f,-.23f},{.27f,.23f},{.23f,-.27f},{-.23f,.27f}};float yig[4]={0,0,0,0};int N=bosq==2?fon?2:4:1;if(bosq==2&&fon)for(int i=0;i<4;i++)yig[i]=px[i];
       for(int c=0;c<N;c++){float u=(x+.5f+(bosq==2?sil[c][0]:0)-W*.5f)/f,w=(H_*.5f-y-.5f-(bosq==2?sil[c][1]:0))/f;
         V d=birlik(v(old.x+ong.x*u+tepa.x*w,old.y+tepa.y*w,old.z+ong.z*u+tepa.z*w)),q;float al=1;
-        if(KK->n&&otish(s,KK,ko,d,&q,0,bosq<2?s->Z+y*W+x:0,s->I+y*W+x)){}
+        float yer=fon&&d.y<-1e-4f?-kam.y/d.y+1.f:1e9f;
+        if(KK->n&&otish(s,KK,ko,d,0,yer,&q,0,bosq<2?s->Z+y*W+x:0,s->I+y*W+x)){}
         else if(!fon){q=v(0,0,0);al=0;}
         else{float pol;q=manzara(s,kam,d,&pol);
           if(pol>0){V p=qosh(kam,d,-kam.y/d.y);float k=1-.80f*pol*polsoya(s->S,p);q=v(q.x*k,q.y*k,q.z*(k*.9f+.1f));

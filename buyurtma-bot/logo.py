@@ -39,14 +39,14 @@ SOHA = {
  "boshqa": ("✨ Boshqa", ["star", "snowflake", "handshake"], ["#1F3F77", "#B21826", "#166534"], "", ""),
 }
 
-# Logotip harflarining 20 xil kelishi; tartibi logo3d.py dagi YOL bilan bir xil. Uchlikdagi 1-variant tepadan, 2-si uzoqdan, 3-si yondan.
+# Logotip harflarining 21 xil kelishi; tartibi logo3d.py dagi YOL bilan bir xil. Uchlikdagi 1-variant tepadan, 2-si uzoqdan, 3-si yondan yoki yer ostidan.
 KIRISH = [
  ["og‘ib tushadi", "o‘z o‘qida buralib tushadi", "ag‘darilib tushadi", "g‘ildirab tushadi", "qor uchqunidek suzib tushadi", "burama bo‘lib tushadi", "to‘pdek sakrab tushadi"],
  ["uzoqdan aylanib keladi", "uzoqdan yoy bo‘ylab keladi", "girdobdan aylanib chiqadi", "kamera ustidan uchib o‘tib qo‘nadi", "uzoqdan ilon izi bo‘lib keladi", "uzoqdagi bir nuqtadan sochilib keladi", "uzoqdan sakrab-sakrab keladi"],
- ["yon tomondan g‘ildirab keladi", "yon tomondan buralib keladi", "yuqori burchaklardan uchib keladi", "davra bo‘ylab aylanib keladi", "yotgan holda sirg‘alib kelib, turib oladi", "yon tomondan sakrab keladi"]]
-VARIANT = 63  # "Boshqa variantlar" 7 marta bosilsa, 20 xilning hammasi ko'rinadi
+ ["yon tomondan g‘ildirab keladi", "yon tomondan buralib keladi", "yuqori burchaklardan uchib keladi", "davra bo‘ylab aylanib keladi", "yotgan holda sirg‘alib kelib, turib oladi", "yon tomondan sakrab keladi", "yerni qo‘porib chiqadi"]]
+VARIANT = 63  # "Boshqa variantlar" 6 marta bosilsa, 21 xilning hammasi ko'rinadi
 def kirish(nom, n):
-    """n-variantda harflar qaysi usulda kelishi, 0..19."""
+    """n-variantda harflar qaysi usulda kelishi, 0..20."""
     g = n % 3; return sum(len(a) for a in KIRISH[:g]) + (zlib.crc32(soda(nom).encode()) // 5 + n // 3) % len(KIRISH[g])
 def guruh(k): return 0 if k < len(KIRISH[0]) else 1 if k < len(KIRISH[0]) + len(KIRISH[1]) else 2
 def kirish_nomi(nom, n): return sum(KIRISH, [])[kirish(nom, n)]
