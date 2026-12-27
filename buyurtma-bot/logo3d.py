@@ -1,5 +1,5 @@
 """Haqiqiy 3D logotip: har bir harf, tokcha va emblema alohida jism (oltin, xrom, marmar, yog'och, sir, neon),
-logo3d.c ularni yorug'lik, aks va soya bilan chizadi. Uchta variantda harflar uch xil keladi: tepadan, uzoqdan, yon tomonlardan.
+logo3d.c ularni yorug'lik, aks va soya bilan chizadi. Harflar 20 xil usulda keladi (YOL): tepadan, uzoqdan, yon tomonlardan.
 Harflar ustida qor bor, orqada archa va chiroqlar, qor yog'ib turadi, qor va harflar yaltiraydi. Keyin butun logotip aylanib oldi, yoni, orqasi va ustini ko'rsatadi. Bir xil nom va raqam doim bir xil natija beradi."""
 import ctypes, gc, math, os, subprocess, sys, zlib
 from pathlib import Path
@@ -10,7 +10,7 @@ import logo as asos
 SH = Path(__file__).resolve().parent / "shrift"
 EN, BO = 900, 500           # logotip maydoni, birlik
 F32 = np.float32
-VARIANT = 18
+VARIANT = asos.VARIANT
 
 # ---------- materiallar ----------
 def rampa(*nuq):
@@ -171,7 +171,7 @@ class Logo:
         self.K = K; self.u = u = zlib.crc32(asos.soda(nom).encode()); s = self.s = USLUB[(u + n) % len(USLUB)]; davr = n // len(USLUB)
         _, belgilar, ranglar, *_ = asos.SOHA.get(soha) or asos.SOHA["boshqa"]
         self.ozi = tuple(min(255, int(v * 1.25 + 12)) for v in asos.rgb(ranglar[(u + n) % 3])); belgi = chr(asos.BELGI[belgilar[(u // 7 + n) % 3]]); harfli = (u // 3 + n + davr) % 4 == 3
-        self.neon = NEON[(u + n + davr) % 4] if s.get("neon") else None; self.kirish = n % 3; self.tur = (u // 5 + n // 3) % 4; matn = bosh_harf(nom)
+        self.neon = NEON[(u + n + davr) % 4] if s.get("neon") else None; self.kirish = asos.kirish(nom, n); self.tur = (u // 5 + n // 3) % 2; matn = bosh_harf(nom)
         shr = s["sh"] if davr == 0 or any("А" <= c <= "ӿ" for c in matn) else [USLUB[(u + n + 4) % len(USLUB)]["sh"][0]]
         self.yol = shrift(shr + s["sh"] + KR, matn, 60); qat = qatorla(matn, self.yol, 860, (205, 272, 280)); mr = (100, 88, 74)[len(qat) - 1]; TB = 14
         self.jism, self.joy, bor_, y, sinf = [], [], {}, 0., []
@@ -362,53 +362,88 @@ EMB_TEZ = 2 * math.pi / 7  # emblema 7 soniyada bir marta aylanadi
 EMB_SEK = 4.
 KARTA_KOR = 3.5  # mijoz lavhasi o'tishdan oldin ko'rinib turadigan vaqt, soniya
 TUSH = .78  # bitta harfning tushish vaqti, soniya
+# ---------- harflarning 20 xil kelishi ----------
+# Har bir usul: (vaqti, tartibi, yo'li). Yo'l: r = 1 dan 0 gacha qolgan masofa, p = 1 - r, T = qaysi tomondan (-1 chap, 1 o'ng), x, y = harfning joyi,
+# N = tushish balandligi, h = harf bo'yi; natija: joyidan siljishi va burilishi (dx, dy, z, ry, rx, rz). r = 0 da hammasi nol.
+# Tartib: "chap" chapdan o'ngga, "orta" o'rtadan chetga, "chet" chetdan o'rtaga, "har" aralash. Nomlari va guruhlari logo.py dagi KIRISH da.
+P2 = 2 * math.pi; sin, cos = math.sin, math.cos
+def tush(p): return 1 - p ** 1.9
+def uzoq(p, k=1.6):
+    """Ufqdagi nuqtadan kattalashib keladi, sal o'tib ketib joyiga o'tiradi; z qaytaradi."""
+    e = 1 - p ** k; e = 1 - 1.9 * e ** 3 + .9 * e ** 2; return -2700 * (1 / max(.02, .02 + .98 * e) - 1)
+def suzib(p, r, T, x, y, N, h): a = P2 * 1.6 * p + T; return 170 * sin(a) * r ** .8, N * r ** 1.15, 0, .9 * sin(a) * r, .3 * r, -.55 * cos(a) * r
+def burama(p, r, T, x, y, N, h): a = T * 2 * P2 * r ** 1.1; return 300 * r * sin(a), N * r ** 1.3, 300 * r * cos(a), a, 0, 0
+def yoy(p, r, T, x, y, N, h): o = sin(math.pi * p) * r * r * 1.5; return T * 620 * o, 190 * o, uzoq(p), 0, 0, .9 * T * r ** 1.5
+def girdob(p, r, T, x, y, N, h): a = T * 2.5 * P2 * r; R = 560 * r ** 1.2; return R * sin(a), R * (1 - cos(a)) * .7, uzoq(p, 1.3), 0, 0, -a
+def ilon(p, r, T, x, y, N, h): a = 1.5 * P2 * p; return T * 560 * sin(a) * r ** .9, 60 * r, uzoq(p, 1.3), T * .9 * cos(a) * r, 0, -T * .6 * cos(a) * r
+def portlab(p, r, T, x, y, N, h): return -x * r ** 1.4, 330 * sin(math.pi * min(1, p * 1.1)) * r, uzoq(p, 1.2), P2 * r ** 1.3, -T * P2 * r ** 1.3, 0
+def davra(p, r, T, x, y, N, h): a = T * 1.25 * P2 * r ** 1.1; R = 1050 * r ** .9; return R * sin(a), 120 * sin(math.pi * p) * r ** .5, .62 * R * cos(a), a, 0, 0
+def turib(p, r, T, x, y, N, h):
+    q = min(1, max(0, (p - .55) / .45)); q = 1 - q * q * (3 - 2 * q) if q < 1 else 0; f = math.pi / 2 * q; return T * 1250 * max(0, 1 - p / .7) ** 2, -h / 2 * (1 - cos(f)) + 24 * sin(f), 0, T * .5 * max(0, 1 - p / .7), -f, 0
+def sakrab(p, r): return abs(sin(3 * math.pi * p)) * r ** .6
+YOL = [
+ (0, "chap", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, 0, .35 * r, .42 * T * r)),
+ (0, "chap", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, P2 * r ** 1.3, 0, 0)),
+ (0, "orta", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, 0, -P2 * r ** 1.1, 0)),
+ (0, "chet", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, 0, 0, -P2 * T * r ** 1.1)),
+ (2.2, "har", suzib),
+ (1.6, "chap", burama),
+ (0, "har", lambda p, r, T, x, y, N, h: (0, N * tush(p), 0, 0, 0, .25 * T * r)),  # qo'ngach baland sakraydi: SAKRASH
+ (1.6, "chap", lambda p, r, T, x, y, N, h: (0, 0, uzoq(p), 2 * P2 * r ** 1.4, 0, 0)),
+ (1.65, "chap", yoy),
+ (1.9, "har", girdob),
+ (1.3, "orta", lambda p, r, T, x, y, N, h: (T * 160 * r, 950 * r ** 1.2, 2300 * r ** 1.6, 0, 1.3 * r, .5 * T * r)),
+ (1.9, "chap", ilon),
+ (1.5, "orta", portlab),
+ (2., "chap", lambda p, r, T, x, y, N, h: (0, 230 * sakrab(p, r), -2700 * (1 / max(.02, .02 + .98 * p ** 1.5) - 1), 0, .3 * sin(6 * math.pi * p) * r, 0)),
+ (1.05, "orta", lambda p, r, T, x, y, N, h: (T * 1150 * r ** 2.3, 26 * abs(sin(P2 * 2 * r ** 2.3)), 0, 0, 0, -P2 * T * r ** 2.3)),
+ (1.05, "orta", lambda p, r, T, x, y, N, h: (T * 1150 * r ** 2.3, 70 * abs(sin(1.5 * math.pi * p)) * r ** .7, 0, P2 * r ** 2.3, 0, 0)),
+ (.95, "orta", lambda p, r, T, x, y, N, h: (T * 1050 * (1 - p ** 1.6), .8 * N * (1 - p ** 1.6), 0, 0, 0, -T * P2 * r ** 1.1)),
+ (2.1, "orta", davra),
+ (1.6, "orta", turib),
+ (1.6, "orta", lambda p, r, T, x, y, N, h: (T * 1200 * r ** 1.25, 210 * sakrab(p, r), 0, 0, 0, -.35 * T * cos(3 * math.pi * p) * r)),
+]
+SAKRASH = {6: ((170., .52), (70., .34), (18., .18))}  # qo'ngandan keyingi sakrashlar: balandligi, vaqti
+ODDIY = ((30., .24), (7., .13))
 class Harakat:
+    """Vaqt bo'yicha holat. l.kirish: harflarning kelish usuli (YOL dagi raqam); tokcha va emblema shu guruhga mos keladi: 0 tepadan, 1 uzoqdan, 2 yondan."""
     yuqori = 840  # tushish boshlanadigan balandlik; tik kadrda kattaroq kerak
-    """Vaqt bo'yicha holat. l.kirish: 0 tepadan tushadi, 1 uzoqdan uchib keladi, 2 yon tomonlardan keladi.
-    l.tur, yo'ldagi aylanishi: 0 yengil og'ib, 1 o'z o'qida buralib, 2 ag'darilib, 3 g'ildirab."""
     def __init__(self, l, davr, tin):
-        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); ora = min(.36, max(.11, 4.4 / max(1, harf))); self.uch = (TUSH, 1.65, 1.05)[l.kirish]; t = .15 + self.uch - TUSH; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy)
+        self.l, self.davr = l, davr; harf = sum(j[2] == "harf" for j in l.joy); uch, tartib, self.yol = YOL[l.kirish]; self.gur = asos.guruh(l.kirish); self.uch = uch or TUSH; self.uch_b = (TUSH, 1.65, 1.05)[self.gur]
+        ora = min(.36, max(.11, 4.4 / max(1, harf))) * (.4 if self.yol is portlab else 1); self.sakrash = SAKRASH.get(l.kirish, ODDIY if self.gur == 0 or l.kirish in (16, 19) else ()); kut = max(0, sum(v for _, v in self.sakrash) - .4)  # sakrab bo'lguncha tokcha kutadi
+        t = .15 + max(self.uch, TUSH) - TUSH; self.bosh = [0.] * len(l.joy); self.tomon = [0] * len(l.joy); r = np.random.default_rng(getattr(l, "u", 0))
         for q in range(max(j[3] for j in l.joy) + 1):
-            h = [i for i, j in enumerate(l.joy) if j[3] == q and j[2] == "harf"]; m = (len(h) - 1) / 2; tart = range(len(h)) if l.tur < 2 and l.kirish < 2 else sorted(range(len(h)), key=lambda i: (abs(i - m) if l.tur == 2 or l.kirish == 2 else -abs(i - m), i))  # yondan kelganda o'rtadagilar birinchi: harflar bir-biridan o'tib ketmaydi
+            h = [i for i, j in enumerate(l.joy) if j[3] == q and j[2] == "harf"]; m = (len(h) - 1) / 2; n = range(len(h)); tart = {"chap": n, "har": r.permutation(len(h))}.get(tartib); tart = sorted(n, key=lambda i: (abs(i - m) * (1 if tartib == "orta" else -1), i)) if tart is None else tart
             for k, i in enumerate(tart): self.bosh[h[i]] = t + k * ora; self.tomon[h[i]] = -1 if (i < m or (i == m and q % 2)) else 1
-            t += len(h) * ora
+            t += len(h) * ora + (kut if h else 0)
             for i, j in enumerate(l.joy):
-                if j[3] == q and j[2] != "harf": t += .42 if j[2] == "tokcha" else .25; self.bosh[i] = t; t += .5
-        self.tola = max(self.bosh) + TUSH + .95; self.tolqin = self.tola if l.tur in (0, 3) else None; self.xs = [j[0] for j in l.joy]
+                if j[3] == q and j[2] != "harf": t += .42 if j[2] == "tokcha" else .25; self.bosh[i] = t; t += .5 + (.7 * max(0, self.uch - 1.05) if j[2] == "tokcha" else 0)
+        self.tola = max(self.bosh) + TUSH + .95; self.tolqin = self.tola if l.tur == 0 else None; self.xs = [j[0] for j in l.joy]
         if self.tolqin: self.tola += .75 + 1.0 + .1
         if not harf: self.tola = self.bosh[0] + TUSH + KARTA_KOR  # yakka lavha yarim aylanib, ikki tomonini ko'rsatib ulguradi
         self.jami = self.tola + davr + tin
     def jism(self, i, t):
-        x, y, tur, qat = self.l.joy[i]; kir = self.l.kirish; q = t - self.bosh[i]; u = q + self.uch - TUSH
+        x, y, tur, qat = self.l.joy[i]; q = t - self.bosh[i]; uch = self.uch if tur == "harf" else self.uch_b; u = q + uch - TUSH; kir = self.gur
         if u < 0: return (x, 9e4, 0., 0., 0., 0.)  # navbati kelmagan: soyasi ham tushmaydi
-        p = min(1, max(0, u / self.uch)); b = q - TUSH; T = self.tomon[i] or (1 if qat % 2 else -1); ry = rx = rz = dy = z = 0.; k = self.l.tur; r = 1 - p; s = math.exp(-6.5 * b) if 0 <= b < 1. else 0
-        if kir == 1:  # uzoqdan: ufqdagi nuqtadan kattalashib keladi, sal o'tib ketib joyiga o'tiradi
-            e = 1 - p ** 1.6; e = 1 - 1.9 * e ** 3 + .9 * e ** 2; m = max(.02, .02 + .98 * e); z = 2700 * (1 / m - 1); z = -z; ol = math.sin(math.pi * p) * r * r * 1.5; dy = 190 * ol
-            if tur == "harf": x += (-T if i % 2 else T) * 620 * ol; ry, rx, rz = ((0, 0, .9 * T), (2 * math.pi, 0, 0), (0, -2 * math.pi, 0), (0, 0, 2 * math.pi * T))[k]; g = r ** 1.5; ry, rx, rz = ry * g, rx * g, rz * g
-            elif tur == "tokcha": rz = 1.1 * r ** 2.6
-        elif kir == 2:  # yon tomonlardan: chapdagilari chapdan, o'ngdagilari o'ngdan
-            e = r ** 2.3; x += T * (1500 if tur == "tokcha" else 1150) * e + 5 * T * s * math.sin(b * 17)
-            if tur == "harf": dy = 70 * abs(math.sin(1.5 * math.pi * p)) * r ** .7; ry, rz = ((0, .5 * T), (2 * math.pi, 0), (-2 * math.pi, .3 * T), (0, -2 * math.pi * T))[k]; ry, rz = ry * e, rz * e + .05 * s * T * math.sin(b * 17)
-            elif tur == "emblema": dy = 40 * abs(math.sin(1.5 * math.pi * p)) * r
-        elif b < 0: dy = (self.yuqori - y) * (1 - p ** 1.9)
-        else:
-            for bal, v in ((30., .24), (7., .13)):
-                if b < v: dy = bal * 4 * (b / v) * (1 - b / v); break
-                b -= v
-        b = q - TUSH
-        if tur == "tokcha" and not kir: rz = .16 * r + .012 * s * math.sin(b * 16)
-        elif tur == "emblema":  # tushayotganda sal tezroq, qo'ngach 4 soniya davomida bilinmay sekinlashadi; oxirgi kadrda oldi bilan turadi
-            c = max(0., min(1., b / EMB_SEK)); qosh = min(max(q, 0), TUSH) + EMB_SEK * (c / 2 + math.sin(math.pi * c) / (2 * math.pi)); ry = EMB_TEZ * (t - self.jami + .9 * (qosh - TUSH - EMB_SEK / 2))
-        elif tur == "harf":
-            if not kir: rz = .035 * s * T * math.sin(b * 17)
-            if kir: pass
-            elif k == 0: rz += .42 * T * r; rx = .35 * r
-            elif k == 1: ry = 2 * math.pi * r ** 1.3
-            elif k == 2: rx = -2 * math.pi * r ** 1.1
-            else: rz += -2 * math.pi * T * r ** 1.1
+        p = min(1, max(0, u / uch)); b = q - TUSH; T = self.tomon[i] or (1 if qat % 2 else -1); dx = ry = rx = rz = dy = z = 0.; r = 1 - p; s = math.exp(-6.5 * b) if 0 <= b < 1. else 0
+        if b >= 0 and (tur == "harf" or kir == 0):
+            c = b
+            for bal, v in (self.sakrash if tur == "harf" else ODDIY):
+                if c < v: dy = bal * 4 * (c / v) * (1 - c / v); break
+                c -= v
+        if tur == "harf":
+            if b < 0: dx, dy, z, ry, rx, rz = self.yol(p, r, T, x, y, self.yuqori - y, self.l.jism[i].h)
+            elif kir != 1: rz = .04 * s * T * sin(b * 17); dx = 5 * T * s * sin(b * 17) if kir == 2 else 0
             if self.tolqin and t > self.tolqin:  # to'lqin: harflar birin-ketin o'z o'qida aylanib oladi
-                w = min(1, max(0, (t - self.tolqin - .75 * (x + 430) / 860) / 1.0)); w = w * w * w * (w * (6 * w - 15) + 10); ry = 2 * math.pi * w if 0 < w < 1 else 0.
-        return (x, y + dy, z, ry, rx, rz)
+                w = min(1, max(0, (t - self.tolqin - .75 * (x + 430) / 860) / 1.0)); w = w * w * w * (w * (6 * w - 15) + 10); ry = P2 * w if 0 < w < 1 else 0.
+        elif kir == 1: o = sin(math.pi * p) * r * r * 1.5; z = uzoq(p); dy = 190 * o; rz = 1.1 * r ** 2.6 if tur == "tokcha" else 0
+        elif kir == 2: dx = T * (1500 if tur == "tokcha" else 1150) * r ** 2.3 + 5 * T * s * sin(b * 17); dy = 40 * abs(sin(1.5 * math.pi * p)) * r if tur == "emblema" else 0
+        else:
+            if b < 0: dy = (self.yuqori - y) * tush(p)
+            if tur == "tokcha": rz = .16 * r + .012 * s * sin(b * 16)
+        if tur == "emblema":  # kelayotganda sal tezroq, qo'ngach 4 soniya davomida bilinmay sekinlashadi; oxirgi kadrda oldi bilan turadi
+            c = max(0., min(1., b / EMB_SEK)); qosh = min(max(q, 0), TUSH) + EMB_SEK * (c / 2 + sin(math.pi * c) / (2 * math.pi)); ry = EMB_TEZ * (t - self.jami + .9 * (qosh - TUSH - EMB_SEK / 2))
+        return (x + dx, y + dy, z, ry, rx, rz)
     def kadr(self, t, masshtab, nishon):
         p = min(1, max(0, (t - self.tola) / self.davr)); s = p * p * p * (p * (6 * p - 15) + 10); e = .5 * s + .5 * (p - math.sin(2 * math.pi * p) / (2 * math.pi)); bur = 2 * math.pi * e; ust = math.sin(bur) ** 2
         bur = bur if 0 < p < 1 else 0.; h = [self.jism(i, t) for i in range(len(self.l.joy))]

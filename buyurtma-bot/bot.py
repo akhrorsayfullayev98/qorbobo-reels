@@ -266,11 +266,11 @@ def _logo3d(amal, nom, soha, n, yol, kerak):
     if p.returncode: raise RuntimeError("logotip chizilmadi")
     return True
 
-BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % 18}")], [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]]
+BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % chizma.VARIANT}")], [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]]
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
     h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
-    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan tushadi, ikkinchisida uzoqdan uchib keladi, uchinchisida yon tomonlardan kiradi. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
+    yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida yon tomonlardan keladi. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
         "Birinchisi taxminan 2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
@@ -286,7 +286,7 @@ def rassom():
                     yol = Path(p) / "logotip.mp4"; b = time.time()
                     if not logo3d("variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
                     log.info("3D logotip: %.0f s", time.time() - b)
-                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant" + ("\n\nQaysi biri yoqdi? Uslub, rang va shrift har safar boshqacha chiqadi." if i == 2 else ""),
+                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant: harflar {chizma.kirish_nomi(h['nom'], bosh + i)}" + ("\n\nQaysi biri yoqdi? «Boshqa variantlar» tugmasini bossangiz, uslub, rang, shrift va harflarning kelishi o‘zgaradi: jami 20 xil harakat bor." if i == 2 else ""),
                        reply_markup=tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else [])))
                     db.set(f"lk:{chat}", f"{h['id']}:{bosh}:{i + 1}", ex=KUN)
         except Exception:
@@ -329,8 +329,8 @@ def bosildi(c):
     if q in ("logo", "soha"):
         if d == "sohalar": return soha_sora(chat, h)
         if d.startswith("soha:") and d[5:] in chizma.SOHA: h["soha"] = d[5:]; return logo_taklif(chat, h, 0)
-        if d.startswith("yana:") and d[5:].isdigit(): h["soha"] = h.get("soha") or "boshqa"; return logo_taklif(chat, h, int(d[5:]) % 18)
-        if d.startswith("belgi:") and d[6:].isdigit(): h.update(belgi=int(d[6:]) % 18, logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
+        if d.startswith("yana:") and d[5:].isdigit(): h["soha"] = h.get("soha") or "boshqa"; return logo_taklif(chat, h, int(d[5:]) % chizma.VARIANT)
+        if d.startswith("belgi:") and d[6:].isdigit(): h.update(belgi=int(d[6:]) % chizma.VARIANT, logo=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if d == "logosiz" and q == "logo": h.update(logo=None, belgi=None, q="matn"); saqla(chat, h); return matn_sora(chat)
     if d == "tayyormatn" and q == "matn": h["matn"] = NAMUNA_MATN; return tasdiq(chat, h)
     if d == "yasa" and q == "tasdiq":
