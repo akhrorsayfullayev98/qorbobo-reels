@@ -269,26 +269,36 @@ def _logo3d(amal, nom, soha, n, yol, kerak):
 BOSHQA = lambda bosh: [[("🔄 Boshqa variantlar", f"yana:{(bosh + 3) % chizma.VARIANT}")], [("🏷 Sohani almashtirish", "sohalar"), ("Logotipsiz", "logosiz")]]
 def logo_taklif(chat, h, bosh):
     """Uchta 3D logotipni alohida oqimda chizdiradi, suhbat to'xtab qolmaydi."""
-    h.update(q="logo", bosh=bosh); saqla(chat, h); db.set(f"lk:{chat}", f"{h['id']}:{bosh}:0", ex=KUN); db.sadd("rasmlar", chat); rasmlar.put(chat)
+    h.update(q="logo", bosh=bosh); saqla(chat, h); db.delete(f"lk:{chat}"); db.sadd("rasmlar", chat); rasmlar.put(chat)
     yoz(chat, f"🎨 <b>{x(h['nom'])}</b> uchun uchta 3D logotip yasayapman. Birinchisida harflar tepadan, ikkinchisida uzoqdan, uchinchisida {'yerni qo‘porib chiqadi' if bosh % 21 == 0 else 'yon tomonlardan keladi'}. Ustida qor, orqasida bayram chiroqlari bor.\n\n"
-        "Birinchisi taxminan 2 daqiqada keladi, qolganlari ketidan. Yoqqanini darhol tanlasangiz bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
+        "Bir daqiqacha ichida uchalasining rasmi keladi. Keyin har bir rasm birin-ketin yuqori sifatli videoga aylanadi, har biriga taxminan 5 daqiqa ketadi. Yoqqanini kutmasdan tanlasangiz ham bo‘ladi.\n\n<i>O‘z logotipingiz bo‘lsa, uni shu yerga rasm qilib yuboring.</i>", tugma(*BOSHQA(bosh)))
 
 def rassom():
+    """Avval uchta tiniq rasm yuboradi (har biri ~15 soniya), keyin har birini o'z joyida videoga almashtiradi. Boshqa mijoz kutayotgan bo'lsa, har ishdan keyin navbat beradi."""
     while True:
         chat = rasmlar.get(); h = ol(chat); bosh = h.get("bosh", 0)
         def kerak():  # mijoz tanlagan yoki boshqasiga o'tgan bo'lsa, chizish to'xtaydi
             y = ol(chat); return y.get("q") == "logo" and all(y.get(k) == h.get(k) for k in ("id", "nom", "soha", "bosh"))
         try:
             if not kerak() or chat in list(rasmlar.queue): continue
-            yozuv = (db.get(f"lk:{chat}") or "").rsplit(":", 1); tayyor = int(yozuv[1]) if yozuv[0] == f"{h.get('id')}:{bosh}" else 0
-            for i in range(tayyor, 3):  # qayta ishga tushganda yuborilganlari takrorlanmaydi
+            belgi = f"{h.get('id')}:{bosh}"; yozuv = db.get(f"lk:{chat}") or ""; yozuv = json.loads(yozuv) if yozuv.startswith("{") else {}
+            if yozuv.get("k") != belgi: yozuv = {"k": belgi, "rasm": [], "video": 0}
+            while yozuv["video"] < 3:  # qayta ishga tushganda yuborilganlari takrorlanmaydi
+                i = len(yozuv["rasm"]); rasmmi = i < 3; i = i if rasmmi else yozuv["video"]
+                izoh = f"{i + 1}-variant: harflar {chizma.kirish_nomi(h['nom'], bosh + i)}" + ("\n\n🎬 Videosi chizilyapti, tayyor bo‘lgach shu rasm o‘rnida harakatlanadi." if rasmmi else "") + ("\n\nQaysi biri yoqdi? «Boshqa variantlar» tugmasini bossangiz, uslub, rang, shrift va harflarning kelishi o‘zgaradi: jami 21 xil harakat bor." if i == 2 else "")
+                tugmalar = tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else []))
                 with tempfile.TemporaryDirectory() as p:
-                    yol = Path(p) / "logotip.mp4"; b = time.time()
-                    if not logo3d("variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
-                    log.info("3D logotip: %.0f s", time.time() - b)
-                    tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=640, height=540, caption=f"{i + 1}-variant: harflar {chizma.kirish_nomi(h['nom'], bosh + i)}" + ("\n\nQaysi biri yoqdi? «Boshqa variantlar» tugmasini bossangiz, uslub, rang, shrift va harflarning kelishi o‘zgaradi: jami 21 xil harakat bor." if i == 2 else ""),
-                       reply_markup=tugma([(f"✅ {i + 1}-variantni tanlash", f"belgi:{bosh + i}")], *(BOSHQA(bosh) if i == 2 else [])))
-                    db.set(f"lk:{chat}", f"{h['id']}:{bosh}:{i + 1}", ex=KUN)
+                    yol = Path(p) / ("logotip.png" if rasmmi else "logotip.mp4"); b = time.time()
+                    if not logo3d("kadr" if rasmmi else "variant", h["nom"], h.get("soha"), bosh + i, yol, kerak) or not kerak(): break
+                    log.info("3D logotip %s: %.0f s", "rasmi" if rasmmi else "videosi", time.time() - b)
+                    if rasmmi: yozuv["rasm"].append(tg("sendPhoto", fayl=("photo", yol), chat_id=chat, caption=izoh, reply_markup=tugmalar)["message_id"])
+                    else:
+                        try: tg("editMessageMedia", fayl=("v", yol), chat_id=chat, message_id=yozuv["rasm"][i], media={"type": "animation", "media": "attach://v", "width": 1080, "height": 912, "caption": izoh}, reply_markup=tugmalar)
+                        except RuntimeError as x: log.info("rasm almashmadi, alohida yuboriladi: %s", x); tg("sendAnimation", fayl=("animation", yol), chat_id=chat, width=1080, height=912, caption=izoh, reply_markup=tugmalar)
+                        yozuv["video"] += 1
+                db.set(f"lk:{chat}", json.dumps(yozuv), ex=KUN)
+                if yozuv["video"] == 3: yoz(chat, "✅ Uchala logotipning videosi tayyor. Yuqoridagi rasmlar endi harakatlanadi: yoqqanining tagidagi tugmani bosing.")
+                elif not rasmlar.empty(): rasmlar.put(chat); break
         except Exception:
             log.exception("logotip chizilmadi")
             try: yoz(chat, "Logotip chizishda nosozlik chiqdi.", tugma([("🔁 Qayta urinish", f"yana:{h.get('bosh', 0)}")], [("Logotipsiz davom etish", "logosiz")]))

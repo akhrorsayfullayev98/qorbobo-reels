@@ -44,15 +44,18 @@ def kut(f,s=400):
         if f(): return time.time()-t
         time.sleep(.5)
     return None
-def rasm(c,n=1): k=len(out); return kut(lambda:sum(m=="sendAnimation" and str(p.get("chat_id"))==str(c) for m,p,_ in out[k:])>=n,150)
+def rasm(c,n=1,usul="sendPhoto"): k=len(out); return kut(lambda:sum(m==usul and str(p.get("chat_id"))==str(c) for m,p,_ in out[k:])>=n,400)
 def rss(): return int(re.search(r"VmHWM:\s+(\d+)",open(f"/proc/{b.pid}/status").read())[1])//1024
 try:
     ok("soxta webhook rad etiladi",post({"message":{}},"x")==403)
     uz(); threading.Timer(4,yoq).start(); msg(5,"/start"); ok("suhbatda aloqa 4 soniya uzilsa ham javob keladi",len(out)>0); ok("salom, bot ekanini aytadi","avtomatik" in last(5)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("nomdan soha topildi, 3 ta 3D logotip birin-ketin keldi",rasm(5,3)); ok("tanlash tugmalari toʻgʻri",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m,p,_ in out if m=="sendAnimation"]==["belgi:0","belgi:1","belgi:2"]); r1=open(last(5)[1]["fayl"],"rb").read(); print("   ",last(5)[1]["fayl"])
+    btn(5,"buyurtma"); msg(5,"Choʻqqi <Mehmonxona>"); ok("nomdan soha topildi, 3 ta tiniq rasm birin-ketin keldi",rasm(5,3)); ok("tanlash tugmalari toʻgʻri",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m,p,_ in out if m=="sendPhoto"]==["belgi:0","belgi:1","belgi:2"]); r1=open(last(5)[1]["fayl"],"rb").read(); print("   ",last(5)[1]["fayl"])
+    ids=[str(i) for m,p,i in out if m=="sendPhoto"]; msg(8,"/buyurtma"); msg(8,"Bahor Kafe"); ok("boshqa mijoz navbatda qolib ketmaydi",kut(lambda:any(m=="sendPhoto" and str(p.get("chat_id"))=="8" for m,p,_ in out) and not all(any(m=="editMessageMedia" and p["message_id"]==i for m,p,_ in out) for i in ids),200)); btn(8,"logosiz")
+    ok("uchala rasm oʻz oʻrnida videoga almashdi",kut(lambda:[p["message_id"] for m,p,_ in out if m=="editMessageMedia" and str(p["chat_id"])=="5"]==ids,600)); e=[p for m,p,_ in out if m=="editMessageMedia" and str(p["chat_id"])=="5"]
+    ok("video tugmalari va izohi joyida",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for p in e]==["belgi:0","belgi:1","belgi:2"] and all("chizilyapti" not in p["media"] for p in e)); pr=subprocess.run(["ffprobe","-v","error","-select_streams","v","-show_entries","stream=width,height","-of","csv=p=0",e[0]["fayl"]],capture_output=True,text=True).stdout.strip(); ok("video tiniq: 1080x912",pr=="1080,912"); print("    video hajmi MB",[round(os.path.getsize(p["fayl"])/1e6,1) for p in e]); ok("tayyor boʻlgani aytildi",kut(lambda:"tayyor" in last(5)[1].get("text",""),20))
     msg(5,"nima bu"); ok("notoʻgʻri javob ushlanadi","PNG" in last(5)[1]["text"])
     btn(5,"yana:3"); rasm(5); ok("boshqa variantlar boshqacha",open(last(5)[1]["fayl"],"rb").read()!=r1); btn(5,"belgi:5"); ok("tanlovdan keyin matn soʻraladi","Qorbobo aytadigan" in last(5)[1]["text"])
-    btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",rasm(5)); k=len(out); btn(5,"yana:3"); btn(5,"yana:6"); btn(5,"yana:9"); rasm(5); ok("tez-tez bosilsa faqat oxirgisi keladi",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m,p,_ in out[k:] if m=="sendAnimation"]==["belgi:9"])
+    btn(5,"buyurtma"); msg(5,"Zanon"); ok("soha nomalum boʻlsa soʻraladi","Faoliyatingiz" in last(5)[1]["text"]); btn(5,"soha:kafe"); ok("soha tanlangach logotiplar",rasm(5)); k=len(out); btn(5,"yana:3"); btn(5,"yana:6"); btn(5,"yana:9"); rasm(5); ok("tez-tez bosilsa faqat oxirgisi keladi",[p["reply_markup"]["inline_keyboard"][0][0]["callback_data"] for m,p,_ in out[k:] if m=="sendPhoto"][:1]==["belgi:9"])
     ro=[p for m,p,_ in out if m=="setMyCommands"]; ok("buyruqlar roʻyxati Telegramga berildi",len(ro)>=2 and len(ro[0]["commands"])==6 and ro[1]["scope"]["chat_id"]==7)
     ok("roʻyxat qoidaga mos",all(re.fullmatch(r"[a-z0-9_]{1,32}",k["command"]) and 1<=len(k["description"])<=256 for k in ro[1]["commands"]))
     msg(6,"/buyurtma"); ok("/buyurtma","kompaniya nomini" in last(6)[1]["text"]); msg(6,"/narx"); ok("/narx nom sifatida olinmaydi","150 000" in last(6)[1]["text"])
@@ -71,7 +74,7 @@ try:
     def javob(i,**k): msg(7,reply_to_message={"message_id":i},**k)
     uz(); btn(5,"yasa"); btn(5,"yasa"); time.sleep(1); b.kill(); b.wait(); yoq(); b=bot(); print("    (bot yarim yoʻlda oʻchirib yoqildi)")
     t=kut(lambda:ega("logotip"),60); bu=ega("🆕"); ok("egasiga toʻliq buyurtma: nomi, soʻzi, logotipi",t and "&lt;Mehmonxona&gt;" in bu[-1][1]["text"] and "qishda sizni kutamiz" in bu[-1][1]["text"]); ok("buyurtma bir marta keldi",len(bu)==1); print("   ",ega("logotip")[-1][1]["fayl"])
-    ok("tiniq 3D animatsiya egasiga va mijozga keldi",kut(lambda:ega("3D logotip animatsiyasi") and last(5)[0]=="sendAnimation",200)); btn(5,"buyurtma"); ok("jarayonda yangisi boshlanmaydi","jarayonda" in last(5)[1]["text"])
+    ok("tiniq 3D animatsiya egasiga va mijozga keldi",kut(lambda:ega("3D logotip animatsiyasi") and last(5)[0]=="sendAnimation",500)); btn(5,"buyurtma"); ok("jarayonda yangisi boshlanmaydi","jarayonda" in last(5)[1]["text"])
     javob(bu[-1][2],document={"file_id":"KATTA","mime_type":"video/mp4","file_size":30_000_000}); ok("20 MB dan katta video egasiga aytiladi","20 MB" in last(7)[1]["text"])
     k=len(out); javob(bu[-1][2],document={"file_id":"VID","mime_type":"video/mp4","file_size":9}); t=kut(lambda:last(5)[0]=="sendVideo",90); ok(f"mijozga NAMUNA nusxasi keldi ({t and round(t)} s)",t); nam=last(5)[1]["fayl"]
     ok("asl video toʻlovsiz ketmadi",not any(m=="copyMessage" and p["chat_id"]==5 for m,p,_ in out[k:]))

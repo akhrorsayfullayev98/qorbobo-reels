@@ -563,7 +563,7 @@ def kodla(W, H, fps, yol, crf, preset="veryfast"):
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                              "-c:v", "libx264", "-preset", preset, "-threads", "1", "-x264-params", "rc-lookahead=8:sync-lookahead=0:ref=2:bframes=2", "-crf", str(crf), "-an", "-movflags", "+faststart", str(yol)], stdin=subprocess.PIPE)
 
-def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=25, K=1.5, masshtab=.86, nishon=212, crf=17, davr=6.6, tin=3.):
+def animatsiya(nom, soha, n, yol, W=1080, H=1080, fps=25, K=1.5, masshtab=.86, nishon=212, crf=16, davr=6.6, tin=3.):
     """Harflar navbat bilan tushib joylashadi, keyin logotip hamma tomonini ko'rsatib aylanadi."""
     l = Logo(nom, soha, n, K); h = Harakat(l, davr, tin); s = Sahna(l, W, H); tozala(); f = kodla(W, H, fps, yol, crf); nishon += (l.bal - 430) * .45
     kadrlar(s, h, fps, masshtab, nishon, f)
@@ -574,7 +574,11 @@ def kadrlar(s, h, fps, masshtab, nishon, f):
     for i in range(int(h.jami * fps)): t = i / fps; k = h.kadr(t, masshtab, nishon); f.stdin.write(b.chiz(s.chiz(*k), t, *k))
     f.stdin.close(); assert f.wait() == 0
 
-def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 640, 540, 24, .85, .82, 206, 20, 5.2, 2.4)
+def variant(nom, soha, n, yol): animatsiya(nom, soha, n, yol, 1080, 912, 24, 1.5, .82, 206, 18, 5.2, 2.4)
+
+def kadr(nom, soha, n, yol, W=1080, H=912):
+    """Yig'ilib bo'lgan logotipning bitta tiniq rasmi: video chizilguncha mijoz variantni ko'rib turadi."""
+    l = Logo(nom, soha, n, 1.5); h = Harakat(l, 5.2, 2.4); s = Sahna(l, W, H); t = h.jami - .7; k = h.kadr(t, .82, 206 + (l.bal - 430) * .45); Image.fromarray(Bezak(s, h).chiz(s.chiz(*k), t, *k)).save(yol)
 
 def rasm(nom, soha, n, yol):
     """Shaffof fonli tiniq rasm (videoga qo'yish uchun)."""
@@ -582,4 +586,4 @@ def rasm(nom, soha, n, yol):
 
 if __name__ == "__main__":  # alohida jarayon: xotira ish tugagach bo'shaydi
     amal, nom, soha, n, yol = sys.argv[1:6]
-    {"variant": variant, "animatsiya": animatsiya, "rasm": rasm}[amal](nom, soha, int(n), yol)
+    {"variant": variant, "kadr": kadr, "animatsiya": animatsiya, "rasm": rasm}[amal](nom, soha, int(n), yol)

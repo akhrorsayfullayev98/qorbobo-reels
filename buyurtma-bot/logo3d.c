@@ -158,10 +158,14 @@ const short*sahna_kim(const Sahna*s){return s->I;} /* har pikselda qaysi jism ko
 #define DEVOR -700.f
 static V devor(const Sahna*s,float x,float y){x=qis(x*.5f+s->dw*.5f,0,s->dw-1.01f);y=qis(s->dh-1-y*.5f,0,s->dh-1.01f);int a=(int)x,b=(int)y;x-=a;y-=b;const unsigned char*p=s->dv+(b*s->dw+a)*3,*q=p+s->dw*3;float r[3];
   for(int i=0;i<3;i++)r[i]=((p[i]*(1-x)+p[i+3]*x)*(1-y)+(q[i]*(1-x)+q[i+3]*x)*y)/255.f;return v(r[0],r[1],r[2]);}
-/* qish kechasi: orqada archa va chiroqlar, oldinda muzlagan maydon; *pol: shu joy qanchalik pol */
-static V manzara(const Sahna*s,V kam,V d,float*pol){
-  float t=(DEVOR-kam.z)/(d.z<-1e-4f?d.z:-1e-4f),y=kam.y+d.y*t;*pol=0;if(y>=0||d.y>-1e-4f)return devor(s,kam.x+d.x*t,y);
-  V p=qosh(kam,d,-kam.y/d.y);float k=*pol=silliq(DEVOR,-230,p.z),a=p.x/640,b=(p.z-40)/430,g=.16f+.84f*expf(-a*a-b*b);V w=devor(s,p.x,0);
+/* qish kechasi: orqada archa va chiroqlar, oldinda muzlagan maydon. Kamera yonga og'maydi, shuning uchun bitta qatorda masofa va so'nish bir xil: qator uchun bir marta hisoblanadi */
+typedef struct {float t,y,z,pol,g,sz;} Qator;
+static float eks[1026];
+static Qator qator_och(V kam,float dy,float dz){
+  Qator q={0};float t=(DEVOR-kam.z)/(dz<-1e-4f?dz:-1e-4f);q.t=t;q.y=kam.y+dy*t;if(q.y>=0||dy>-1e-4f)return q;
+  q.y=0;q.t=-kam.y/dy;q.z=kam.z+dz*q.t;q.pol=silliq(DEVOR,-230,q.z);float b=(q.z-40)/430;q.g=.84f*expf(-b*b);q.sz=1-silliq(330,560,fabsf(q.z));return q;}
+static inline V manzara(const Sahna*s,const Qator*q,float x){
+  float k=q->pol;if(k<=0)return devor(s,x,q->y);float a=fabsf(x)*(1/2.5f);a=a>1023?1023:a;int i=(int)a;a-=i;float g=.16f+q->g*(eks[i]*(1-a)+eks[i+1]*a);V w=k<1?devor(s,x,0):v(0,0,0);
   return v(w.x*(1-k)+.40f*g*k,w.y*(1-k)+.55f*g*k,w.z*(1-k)+(.10f+.72f*g)*k);}
 void sahna_yop(Sahna*s){for(int i=0;i<s->n;i++)free(s->b[i].niq);free(s->R);free(s->Z);free(s->I);free(s->A0);free(s->Ak);free(s->S);free(s->S0);free(s->k0);free(s->k1);free(s->ifl);free(s);}
 
@@ -210,7 +214,7 @@ int sahna_kadr(Sahna*s,const float*hol,const float*kamera,unsigned char*out,int 
   int W=s->W,H_=s->H,fon=s->fon,kw=W/8+1,kh=H_/8+1;float bur=kamera[0];int hammasi=!s->bor;for(int i=0;i<4;i++){if(fabsf(s->kamera[i]-kamera[i])>1e-6f)hammasi=1;s->kamera[i]=kamera[i];}
   s->bor=1;
   float D=2700,cp=cosf(kamera[1]),sp=sinf(kamera[1]);V old=v(0,-sp,-cp),ong=v(1,0,0),tepa=v(0,cp,-sp),kam=qosh(v(0,kamera[3],0),old,-D),kam2=v(kam.x,-kam.y,kam.z),old2=v(0,sp,-cp),tepa2=v(0,-cp,-sp);
-  float f=kamera[2]*W*D/900.f,cB=cosf(bur),sB=sinf(bur);V ko[ENG],ko2[ENG];memset(s->ifl,hammasi,kw*kh);int kamq=W<800,qimir=0;
+  float f=kamera[2]*W*D/900.f,cB=cosf(bur),sB=sinf(bur);V ko[ENG],ko2[ENG];memset(s->ifl,hammasi,kw*kh);int kamq=W<800,qimir=0,AQ=kamq?2:3;if(!eks[0])for(int i=0;i<1026;i++){float a=i*2.5f/640;eks[i]=expf(-a*a);}
   for(int i=0;i<s->n;i++){Buyum*B=s->b+i;const float*p=hol+i*6;int yangi=hammasi;for(int k=0;k<6;k++){if(fabsf(B->hol[k]-p[k])>1e-5f)yangi=1;B->hol[k]=p[k];}
     if(!yangi)continue;float esk[2][4];memcpy(esk[0],B->q0,16);memcpy(esk[1],B->q1,16);const Jism*j=B->j;
     float ca=cosf(p[3]),sa=sinf(p[3]),cb=cosf(p[4]),sb=sinf(p[4]),cc=cosf(p[5]),sc=sinf(p[5]);
@@ -221,24 +225,26 @@ int sahna_kadr(Sahna*s,const float*hol,const float*kamera,unsigned char*out,int 
         z=v(z.x-kam.x,z.y-kam.y,z.z-kam.z);float Z=dot(z,old);if(Z<100)Z=100;float x=W*.5f+dot(z,ong)*f/Z,y=H_*.5f-dot(z,tepa)*f/Z;if(x<q[0])q[0]=x;if(y<q[1])q[1]=y;if(x>q[2])q[2]=x;if(y>q[3])q[3]=y;}}
     if(!hammasi)for(int e=0;e<4;e++){const float*q=e<2?esk[e]:e==2?B->q0:B->q1;float ch=e&1?12:3;if(q[2]<=q[0])continue;int x0=(int)floorf((q[0]-ch)/8),x1=(int)floorf((q[2]+ch)/8),y0=(int)floorf((q[1]-ch)/8),y1=(int)floorf((q[3]+ch)/8);
       for(int y=y0<0?0:y0;y<=y1&&y<kh;y++)for(int x=x0<0?0:x0;x<=x1&&x<kw;x++)s->ifl[y*kw+x]=1;}
-    if(fon){if(p[1]>5e4f)memset(B->niq,0,SX*SZ*2);else niqob(B,kamq);}qimir=1;}
+    if(fon){if(p[1]>5e4f)memset(B->niq,0,SX*SZ*2);else niqob(B,1);}qimir=1;}
   if(!qimir&&!hammasi)return 0;
   for(int i=0;i<s->n;i++){Holat*h=&s->b[i].h;ko[i]=kop(h->mi,v(kam.x-h->o.x,kam.y-h->o.y,kam.z-h->o.z));ko2[i]=kop(h->mi,v(kam2.x-h->o.x,kam2.y-h->o.y,kam2.z-h->o.z));}
-  if(fon){memcpy(s->S0,s->S,SX*SZ*4);soya(s,kamq);
+  if(fon){memcpy(s->S0,s->S,SX*SZ*4);soya(s,1);
     if(!hammasi)for(int b=0;b<kh;b++)for(int a=0;a<kw;a++)if(!s->ifl[b*kw+a]){int ch=0;for(int k=0;k<5&&!ch;k++){float u=(a*8+(k==4?4:(k&1)*8)-W*.5f)/f,w=(H_*.5f-b*8-(k==4?4:(k>>1)*8))/f;V d=v(old.x+u,old.y+tepa.y*w,old.z+tepa.z*w);
         if(d.y>-1e-4f)continue;V p=qosh(kam,d,-kam.y/d.y);if(fabsf(polsoya(s->S,p)-polsoya(s->S0,p))>.0025f)ch=1;}s->ifl[b*kw+a]=ch;}}
   const unsigned char*ifl=s->ifl;kataklar(s,s->k0,kam,old,ong,tepa,f,0,ifl);
-  int AW=W/2+2,AH=H_/2+2;
-  if(fon){kataklar(s,s->k1,kam2,old2,ong,tepa2,f,1,ifl); /* polda aks: ko'zgudagi kamera, yarim aniqlik */
+  int AW=W/AQ+2,AH=H_/AQ+2;
+  if(fon){kataklar(s,s->k1,kam2,old2,ong,tepa2,f,1,ifl); /* polda aks: ko'zgudagi kamera, past aniqlik */
     int bx0=1e6,by0=1e6,bx1=-1,by1=-1;
-    for(int b=0;b<AH;b++)for(int a=0;a<AW;a++){int x=a*2<W?a*2:W-1,y=b*2<H_?b*2:H_-1,kk=(y>>3)*kw+(x>>3);if(!ifl[kk])continue;if(a<bx0)bx0=a;if(a>bx1)bx1=a;if(b<by0)by0=b;if(b>by1)by1=b;
-      float*o=s->A0+(b*AW+a)*4;o[0]=o[1]=o[2]=o[3]=0;const Katak*K=s->k1+kk;if(!K->n)continue;float u=(a*2-W*.5f)/f,w=(H_*.5f-b*2)/f;V d=birlik(v(old2.x+u,old2.y+tepa2.y*w,old2.z+tepa2.z*w));if(d.y<1e-4f)continue;
+    for(int b=0;b<AH;b++)for(int a=0;a<AW;a++){int x=a*AQ<W?a*AQ:W-1,y=b*AQ<H_?b*AQ:H_-1,kk=(y>>3)*kw+(x>>3);if(!ifl[kk])continue;if(a<bx0)bx0=a;if(a>bx1)bx1=a;if(b<by0)by0=b;if(b>by1)by1=b;
+      float*o=s->A0+(b*AW+a)*4;o[0]=o[1]=o[2]=o[3]=0;const Katak*K=s->k1+kk;if(!K->n)continue;float u=(a*AQ-W*.5f)/f,w=(H_*.5f-b*AQ)/f;V d=birlik(v(old2.x+u,old2.y+tepa2.y*w,old2.z+tepa2.z*w));if(d.y<1e-4f)continue;
       V A;float bal;if(!otish(s,K,ko2,d,kam.y/d.y-1,1e9f,&A,&bal,0,0)||bal<-1)continue;float k=.30f*expf(-qis(bal,0,1e6f)/170.f)*(1-silliq(300,420,bal));o[0]=A.x*k;o[1]=A.y*k;o[2]=A.z*k;o[3]=k;}
-    int r=W<800?1:2,ch=2*r+1;bx0=bx0-ch<0?0:bx0-ch;by0=by0-ch<0?0:by0-ch;bx1=bx1+ch>=AW?AW-1:bx1+ch;by1=by1+ch>=AH?AH-1:by1+ch; /* yaltiroq pol: aks sal xira */
+    int r=1,ch=2*r+1;bx0=bx0-ch<0?0:bx0-ch;by0=by0-ch<0?0:by0-ch;bx1=bx1+ch>=AW?AW-1:bx1+ch;by1=by1+ch>=AH?AH-1:by1+ch; /* yaltiroq pol: aks sal xira */
     if(bx1>=0){float*q=malloc(16*(AW>AH?AW:AH));for(int b=by0;b<=by1;b++)memcpy(s->Ak+(b*AW+bx0)*4,s->A0+(b*AW+bx0)*4,16*(bx1-bx0+1));
       for(int g=0;g<2;g++){for(int b=by0;b<=by1;b++){float*p=s->Ak+b*AW*4;memcpy(q+bx0*4,p+bx0*4,16*(bx1-bx0+1));for(int a=bx0+r;a<=bx1-r;a++)for(int i=0;i<4;i++){float t=0;for(int k=-r;k<=r;k++)t+=q[(a+k)*4+i];p[a*4+i]=t/(2*r+1);}}
         for(int a=bx0;a<=bx1;a++){for(int b=by0;b<=by1;b++)memcpy(q+b*4,s->Ak+(b*AW+a)*4,16);for(int b=by0+r;b<=by1-r;b++)for(int i=0;i<4;i++){float t=0;for(int k=-r;k<=r;k++)t+=q[(b+k)*4+i];s->Ak[(b*AW+a)*4+i]=t/(2*r+1);}}}free(q);}}
   float*R=s->R;int soni=0;
+  static const float sil[4][2]={{-.27f,-.23f},{.27f,.23f},{.23f,-.27f},{-.23f,.27f}};Qator*QR=0;
+  if(fon){QR=malloc(sizeof(Qator)*3*H_);for(int c=0;c<3;c++)for(int y=0;y<H_;y++){float w=(H_*.5f-y-.5f-(c?sil[c-1][1]:0))/f;QR[c*H_+y]=qator_och(kam,old.y+tepa.y*w,old.z+tepa.z*w);}}
   for(int bosq=0;bosq<3;bosq++) /* 0: har ikkinchi piksel, 1: orasi (silliq joyda o'rtacha), 2: qirralarni silliqlash va chiqarish */
    for(int kb=0;kb<kh;kb++)for(int ka=0;ka<kw;ka++){if(!ifl[kb*kw+ka])continue;const Katak*K=s->k0+kb*kw+ka;soni+=!bosq;
     for(int y=kb*8;y<kb*8+8&&y<H_;y++)for(int x=ka*8;x<ka*8+8&&x<W;x++){float*px=R+(y*W+x)*4;
@@ -255,17 +261,17 @@ int sahna_kadr(Sahna*s,const float*hol,const float*kamera,unsigned char*out,int 
         else{qoshni(s,i,&qk);if(x>0)qoshni(s,i-1,&qk);if(x<W-1)qoshni(s,i+1,&qk);if(y>0)qoshni(s,i-W,&qk);if(y<H_-1)qoshni(s,i+W,&qk);}
         for(int a=1;a<qk.n;a++)for(int b=a;b>0&&qk.t[b-1]>qk.t[b];b--){float t=qk.t[b];qk.t[b]=qk.t[b-1];qk.t[b-1]=t;short u=qk.i[b];qk.i[b]=qk.i[b-1];qk.i[b-1]=u;}}
       if(bosq==1&&!KK->n){s->Z[y*W+x]=1e9f;s->I[y*W+x]=-1;}
-      static const float sil[4][2]={{-.27f,-.23f},{.27f,.23f},{.23f,-.27f},{-.23f,.27f}};float yig[4]={0,0,0,0};int N=bosq==2?fon?2:4:1;if(bosq==2&&fon)for(int i=0;i<4;i++)yig[i]=px[i];
+      float yig[4]={0,0,0,0};int N=bosq==2?4:1;if(bosq==2&&fon){int i=y*W+x,q=s->I[i];N=x>0&&y>0&&x<W-1&&y<H_-1&&s->I[i-1]==q&&s->I[i+1]==q&&s->I[i-W]==q&&s->I[i+W]==q?1:2;} /* jism chetida 2, ichidagi keskin joyda 1 qo'shimcha namuna */
+      if(bosq==2&&fon)for(int i=0;i<4;i++)yig[i]=px[i];
       for(int c=0;c<N;c++){float u=(x+.5f+(bosq==2?sil[c][0]:0)-W*.5f)/f,w=(H_*.5f-y-.5f-(bosq==2?sil[c][1]:0))/f;
-        V d=birlik(v(old.x+ong.x*u+tepa.x*w,old.y+tepa.y*w,old.z+ong.z*u+tepa.z*w)),q;float al=1;
-        float yer=fon&&d.y<-1e-4f?-kam.y/d.y+1.f:1e9f;
-        if(KK->n&&otish(s,KK,ko,d,0,yer,&q,0,bosq<2?s->Z+y*W+x:0,s->I+y*W+x)){}
+        V q;float al=1;int tegdi=0;if(KK->n){V d=birlik(v(old.x+ong.x*u+tepa.x*w,old.y+tepa.y*w,old.z+ong.z*u+tepa.z*w));float yer=fon&&d.y<-1e-4f?-kam.y/d.y+1.f:1e9f;tegdi=otish(s,KK,ko,d,0,yer,&q,0,bosq<2?s->Z+y*W+x:0,s->I+y*W+x);}
+        if(tegdi){}
         else if(!fon){q=v(0,0,0);al=0;}
-        else{float pol;q=manzara(s,kam,d,&pol);
-          if(pol>0){V p=qosh(kam,d,-kam.y/d.y);float k=1-.80f*pol*polsoya(s->S,p);q=v(q.x*k,q.y*k,q.z*(k*.9f+.1f));
-            float ax=(u*f+W*.5f)*.5f,ay=(H_*.5f-w*f)*.5f;ax=qis(ax,0,AW-1.01f);ay=qis(ay,0,AH-1.01f);int a=(int)ax,b=(int)ay;ax-=a;ay-=b;const float*p0=s->Ak+(b*AW+a)*4,*p1=p0+AW*4;float e[4];
+        else{const Qator*qt=QR+(bosq==2?c+1:0)*H_+y;float pol=qt->pol,X=kam.x+u*qt->t;q=manzara(s,qt,X);
+          if(pol>0){float k=qt->sz>0?1-.80f*pol*polsoya(s->S,v(X,0,qt->z)):1;q=v(q.x*k,q.y*k,q.z*(k*.9f+.1f));
+            float ax=(u*f+W*.5f)/AQ,ay=(H_*.5f-w*f)/AQ;ax=qis(ax,0,AW-1.01f);ay=qis(ay,0,AH-1.01f);int a=(int)ax,b=(int)ay;ax-=a;ay-=b;const float*p0=s->Ak+(b*AW+a)*4,*p1=p0+AW*4;float e[4];
             for(int i=0;i<4;i++)e[i]=(p0[i]*(1-ax)+p0[4+i]*ax)*(1-ay)+(p1[i]*(1-ax)+p1[4+i]*ax)*ay,e[i]*=pol;q=v(q.x*(1-e[3])+e[0],q.y*(1-e[3])+e[1],q.z*(1-e[3])+e[2]);}}
         yig[0]+=qis(q.x,0,1)*al;yig[1]+=qis(q.y,0,1)*al;yig[2]+=qis(q.z,0,1)*al;yig[3]+=al;}
       if(bosq<2){for(int i=0;i<4;i++)px[i]=yig[i];}
-      else{unsigned char*o=out+y*qator+x*(fon?3:4);float A=fon?1:yig[3]/4;for(int i=0;i<3;i++)o[i]=(unsigned char)(qis(fon?yig[i]/3:(A>0?yig[i]/yig[3]:0),0,1)*255+.5f);if(!fon)o[3]=(unsigned char)(A*255+.5f);}}}
-  return soni;}
+      else{unsigned char*o=out+y*qator+x*(fon?3:4);float A=fon?1:yig[3]/4;for(int i=0;i<3;i++)o[i]=(unsigned char)(qis(fon?yig[i]/(N+1):(A>0?yig[i]/yig[3]:0),0,1)*255+.5f);if(!fon)o[3]=(unsigned char)(A*255+.5f);}}}
+  free(QR);return soni;}
