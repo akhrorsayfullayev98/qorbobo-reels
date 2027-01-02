@@ -1,4 +1,6 @@
-# Qorbobo 2027: avtomatik video
+# Qorbobo 2027: avtomatik video (toʻxtatilgan)
+
+Hozir ishlayotgani: maishiy texnika videolari, `texnika/OQING.md`.
 
 1. Manzaralar tayyor: `manzaralar.py` da ochiq litsenziyali (CC0, public domain) rasmlar ro'yxati bor, agent ularni o'zi yuklaydi.
    O'z rasmingizni qo'shmoqchi bo'lsangiz, `manzaralar/` papkasiga qo'ying (tik, kamida 1080x1600), ular navbatda birinchi turadi.

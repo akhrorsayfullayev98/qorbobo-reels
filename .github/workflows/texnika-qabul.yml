@@ -1,0 +1,29 @@
+name: Texnika videosini qabul qilish
+run-name: "Qabul: ${{ inputs.slug }}"
+on:
+  workflow_dispatch: # tayyor videoni HeyGen loyihasidan olib, Releases'ga "tayyor" qilib qo'yadi; Instagramga chiqarmaydi
+    inputs:
+      slug:
+        description: "texnika/navbat.json dagi slug"
+        type: string
+        required: true
+      havola:
+        description: "Videoning HeyGen'dagi vaqtinchalik havolasi"
+        type: string
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: texnika-qabul
+jobs:
+  qabul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ inputs.slug }}
+          HAVOLA: ${{ inputs.havola }}
+        run: python3 texnika_qabul.py

@@ -1,0 +1,27 @@
+name: Texnika videosini joylash
+on:
+  schedule:
+    - cron: "11,41 * * * *" # GitHub soatlab kechikadi, shuning uchun tez-tez; joylash vaqti texnika_agenti.py da (17:43, Toshkent)
+  workflow_dispatch:
+    inputs:
+      rejim:
+        description: "holat: faqat navbatni ko'rsatadi. hozir: vaqtni kutmay joylaydi"
+        type: choice
+        options: [holat, hozir]
+        default: holat
+permissions:
+  contents: write
+concurrency:
+  group: ${{ inputs.rejim == 'holat' && 'texnika-holat' || 'texnika-joylash' }}
+jobs:
+  joylash:
+    if: github.event_name == 'workflow_dispatch' || vars.AGENT_YOQILGAN == 'ha'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REJIM: ${{ inputs.rejim && format('--{0}', inputs.rejim) || '' }}
+        run: python3 texnika_agenti.py $REJIM
