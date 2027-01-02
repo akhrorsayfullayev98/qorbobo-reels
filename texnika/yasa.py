@@ -54,8 +54,8 @@ def kadr(g, t):
 def qism(i, a, b):
     tmp = ISH / f"q{i}.tmp.mp4"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
-                           "-vf", "scale=in_range=pc:out_range=tv,format=yuv420p", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
-                           "-threads", "1", "-g", "60", "-colorspace", "bt709", "-color_range", "tv", str(tmp)], stdin=subprocess.PIPE)
+                           "-vf", "scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
+                           "-threads", "1", "-g", "60", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", str(tmp)], stdin=subprocess.PIPE)
     with sync_playwright() as p:
         br, g = sahifa(p)
         for n in range(a, b):
